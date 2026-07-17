@@ -1,0 +1,187 @@
+﻿using Application.DTOs.DoctorSchedule;
+using Application.Interfaces;
+using AutoMapper;
+using Domain.Common;
+using Domain.Entities;
+using Infrastructure.Data;
+using Microsoft.EntityFrameworkCore;
+
+namespace Infrastructure.Services
+{
+    public class DoctorScheduleService : IDoctorScheduleService
+    {
+        private readonly ApplicationDbContext _context;
+        private readonly IMapper _mapper;
+
+        public DoctorScheduleService(ApplicationDbContext context, IMapper mapper)
+        {
+            _context = context;
+            _mapper = mapper;
+        }
+
+        // 1️⃣ إنشاء ميعاد جديد مع منع التداخل
+        public async Task<ApiResponse<DoctorScheduleDto>> CreateAsync(CreateDoctorScheduleDto dto)
+        {
+            var doctorExists = await _context.Doctors.AnyAsync(d => d.Id == dto.DoctorId);
+            if (!doctorExists)
+            {
+                return new ApiResponse<DoctorScheduleDto>(null, "Doctor not found.", 404, false);
+            }
+
+            if (dto.StartTime >= dto.EndTime)
+            {
+                return new ApiResponse<DoctorScheduleDto>(null, "Start time must be before end time.", 400, false);
+            }
+            
+            
+            var isOverlapping = await _context.DoctorSchedules
+                .AnyAsync(s => s.DoctorId == dto.DoctorId
+                            && s.ScheduleDate == dto.ScheduleDate
+                            && s.IsActive 
+                            && dto.StartTime < s.EndTime
+                            && dto.EndTime > s.StartTime);
+
+            if (isOverlapping)
+            {
+                return new ApiResponse<DoctorScheduleDto>(null, "The doctor already has an active schedule that overlaps with this time range on the selected date.", 400, false);
+            }
+
+            var totalDuration = (dto.EndTime - dto.StartTime).TotalMinutes;
+            int maxPatients = (int)(totalDuration / dto.SlotDuration);
+
+            if (maxPatients <= 0)
+            {
+                return new ApiResponse<DoctorScheduleDto>(null, "The time range is too short for the specified slot duration.", 400, false);
+            }
+
+            var tempDateTime = dto.ScheduleDate.ToDateTime(TimeOnly.MinValue);
+            string dayName = tempDateTime.ToString("dddd");
+
+            var schedule = _mapper.Map<DoctorSchedule>(dto);
+            schedule.MaxPatients = maxPatients;
+            schedule.DayName = dayName;
+            schedule.IsActive = true;
+
+            await _context.DoctorSchedules.AddAsync(schedule);
+            await _context.SaveChangesAsync();
+
+            var savedSchedule = await _context.DoctorSchedules
+                .Include(s => s.Doctor)
+                .FirstOrDefaultAsync(s => s.Id == schedule.Id);
+
+            var resultDto = _mapper.Map<DoctorScheduleDto>(savedSchedule);
+            return new ApiResponse<DoctorScheduleDto>(resultDto, "Doctor schedule created successfully.", 201);
+        }
+
+        public async Task<ApiResponse<List<DoctorScheduleDto>>> GetAllAsync(DoctorScheduleFilterDto filter)
+        {
+            var query = _context.DoctorSchedules
+                .Include(s => s.Doctor)
+                .AsQueryable();
+
+            if (filter.DoctorId.HasValue)
+            {
+                query = query.Where(s => s.DoctorId == filter.DoctorId.Value);
+            }
+
+            if (filter.SpecificDate.HasValue)
+            {
+                query = query.Where(s => s.ScheduleDate == filter.SpecificDate.Value);
+            }
+
+            if (filter.UpcomingOnly)
+            {
+                var today = DateOnly.FromDateTime(DateTime.Today);
+                query = query.Where(s => s.ScheduleDate >= today && s.IsActive == true);
+            }
+
+            query = query.OrderBy(s => s.ScheduleDate).ThenBy(s => s.StartTime);
+
+            var schedules = await query.ToListAsync();
+            var dtos = _mapper.Map<List<DoctorScheduleDto>>(schedules);
+
+            return new ApiResponse<List<DoctorScheduleDto>>(dtos, "Schedules retrieved successfully.", 200);
+        }
+
+        public async Task<ApiResponse<DoctorScheduleDto>> GetByIdAsync(int id)
+        {
+            var schedule = await _context.DoctorSchedules
+                .Include(s => s.Doctor)
+                .FirstOrDefaultAsync(s => s.Id == id);
+
+            if (schedule == null)
+            {
+                return new ApiResponse<DoctorScheduleDto>(null, "Schedule not found.", 404, false);
+            }
+
+            var dto = _mapper.Map<DoctorScheduleDto>(schedule);
+            return new ApiResponse<DoctorScheduleDto>(dto, "Schedule details retrieved successfully.", 200);
+        }
+
+        // 2️⃣ تعديل ميعاد مع منع التداخل مع المواعيد الأخرى (باستثناء الميعاد الحالي نفسه)
+        public async Task<ApiResponse<DoctorScheduleDto>> UpdateAsync(int id, UpdateDoctorScheduleDto dto)
+        {
+            var schedule = await _context.DoctorSchedules
+                .Include(s => s.Doctor)
+                .FirstOrDefaultAsync(s => s.Id == id);
+
+            if (schedule == null)
+            {
+                return new ApiResponse<DoctorScheduleDto>(null, "Schedule not found.", 404, false);
+            }
+
+            if (dto.StartTime >= dto.EndTime)
+            {
+                return new ApiResponse<DoctorScheduleDto>(null, "Start time must be before end time.", 400, false);
+            }
+
+            // 👈 التحقق من التداخل مع استثناء الميعاد الحالي (s.Id != id) لكي لا يتعارض مع نفسه أثناء التعديل
+            var isOverlapping = await _context.DoctorSchedules
+                .AnyAsync(s => s.DoctorId == schedule.DoctorId
+                            && s.ScheduleDate == dto.ScheduleDate
+                            && s.Id != id // استثناء السجل الحالي
+                            && s.IsActive
+                            && dto.StartTime < s.EndTime
+                            && dto.EndTime > s.StartTime);
+
+            if (isOverlapping)
+            {
+                return new ApiResponse<DoctorScheduleDto>(null, "The doctor already has another active schedule that overlaps with this new time range.", 400, false);
+            }
+
+            _mapper.Map(dto, schedule);
+
+            var totalDuration = (schedule.EndTime - schedule.StartTime).TotalMinutes;
+            int maxPatients = (int)(totalDuration / schedule.SlotDuration);
+
+            if (maxPatients <= 0)
+            {
+                return new ApiResponse<DoctorScheduleDto>(null, "The time range is too short for the specified slot duration.", 400, false);
+            }
+            schedule.MaxPatients = maxPatients;
+
+            var tempDateTime = schedule.ScheduleDate.ToDateTime(TimeOnly.MinValue);
+            schedule.DayName = tempDateTime.ToString("dddd");
+
+            _context.DoctorSchedules.Update(schedule);
+            await _context.SaveChangesAsync();
+
+            var resultDto = _mapper.Map<DoctorScheduleDto>(schedule);
+            return new ApiResponse<DoctorScheduleDto>(resultDto, "Schedule updated and recalculated successfully.", 200);
+        }
+
+        public async Task<ApiResponse<bool>> DeleteAsync(int id)
+        {
+            var schedule = await _context.DoctorSchedules.FindAsync(id);
+            if (schedule == null)
+            {
+                return new ApiResponse<bool>(false, "Schedule not found.", 404, false);
+            }
+
+            _context.DoctorSchedules.Remove(schedule);
+            await _context.SaveChangesAsync();
+
+            return new ApiResponse<bool>(true, "Schedule deleted permanently.", 200);
+        }
+    }
+}
