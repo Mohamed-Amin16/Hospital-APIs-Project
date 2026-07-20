@@ -2,6 +2,7 @@
 using Application.DTOs;
 using Application.DTOs.Auth;
 using Application.Interfaces;
+using Domain.Common;
 using Domain.Entities;
 using Infrastructure.Data;
 using Microsoft.AspNetCore.Identity;
@@ -357,31 +358,68 @@ namespace Application.Auth
             };
         }
 
-        private async Task SendConfirmationEmailAsync(User user)
+   
+
+        public async Task<ApiResponse<CurrentUserDto>> GetCurrentUserAsync(ClaimsPrincipal userClaims)
         {
-            var rawToken = await _userManager.GenerateEmailConfirmationTokenAsync(user);
-            var encodedToken = Base64UrlEncode(Encoding.UTF8.GetBytes(rawToken));
-            var apiBaseUrl = _configuration["AppSettings:ApiBaseUrl"];
-            var confirmationLink = $"{apiBaseUrl}/api/Auth/confirm-email?userId={user.Id}&token={encodedToken}";
+            var userId = userClaims.FindFirst(ClaimTypes.NameIdentifier)?.Value
+                         ?? userClaims.FindFirst(JwtRegisteredClaimNames.NameId)?.Value;
 
-            Console.WriteLine($"[DEV] Email confirmation link: {confirmationLink}");
+            if (string.IsNullOrEmpty(userId))
+            {
+                return new ApiResponse<CurrentUserDto>(null, "Unauthorized access.", 401, false);
+            }
 
-            var subject = "Confirm Your Email - Hospital APIs";
-            var body = $@"
-        <div style='font-family: Arial, sans-serif;'>
-            <h2>Hello {WebUtility.HtmlEncode(user.FullName)}</h2>
-            <p>Please click the button below to confirm your email address:</p>
-            <p>
-                <a href='{confirmationLink}' style='background:#2d6cdf;color:#fff;padding:10px 20px;text-decoration:none;border-radius:5px;'>
-                    Confirm Email
-                </a>
-            </p>
-            <p>If the button doesn't work, copy and paste this link into your browser:</p>
-            <p>{confirmationLink}</p>
-        </div>";
+            var user = await _userManager.FindByIdAsync(userId);
+            
+            if (user == null)
+            {
+                return new ApiResponse<CurrentUserDto>(null, "User not found.", 404, false);
+            }
 
-            await _emailService.SendEmailAsync(user.Email!, subject, body);
+            var roles = await _userManager.GetRolesAsync(user);
+            
+            var primaryRole = roles.FirstOrDefault() ?? "No Role";
+
+            int? profileId = null;
+
+            switch (primaryRole)
+            {
+                case "Patient":
+                    profileId = await _context.Patients
+                        .Where(p => p.UserId == userId)
+                        .Select(p => p.Id)
+                        .FirstOrDefaultAsync();
+                    break;
+
+                case "Doctor":
+                    profileId = await _context.Doctors
+                        .Where(d => d.UserId == userId)
+                        .Select(d => d.Id)
+                        .FirstOrDefaultAsync();
+                    break;
+
+                case "Assistant":
+                case "Reception":
+                case "Admin":
+                    profileId = await _context.Employees
+                        .Where(e => e.UserId == userId)
+                        .Select(e => e.Id)
+                        .FirstOrDefaultAsync();
+                    break;
+            }
+
+            var newToken = await GenerateJwtToken(user);
+
+            var result = new CurrentUserDto
+            {
+                Token = newToken,
+                ProfileId = profileId == 0 ? null : profileId
+            };
+
+            return new ApiResponse<CurrentUserDto>(result, "Token and Profile ID refreshed successfully.", 200);
         }
+
 
         private async Task<string> GenerateJwtToken(User user)
         {
@@ -414,10 +452,31 @@ namespace Application.Auth
         }
 
 
+        private async Task SendConfirmationEmailAsync(User user)
+        {
+            var rawToken = await _userManager.GenerateEmailConfirmationTokenAsync(user);
+            var encodedToken = Base64UrlEncode(Encoding.UTF8.GetBytes(rawToken));
+            var apiBaseUrl = _configuration["AppSettings:ApiBaseUrl"];
+            var confirmationLink = $"{apiBaseUrl}/api/Auth/confirm-email?userId={user.Id}&token={encodedToken}";
 
+            Console.WriteLine($"[DEV] Email confirmation link: {confirmationLink}");
 
+            var subject = "Confirm Your Email - Hospital APIs";
+            var body = $@"
+        <div style='font-family: Arial, sans-serif;'>
+            <h2>Hello {WebUtility.HtmlEncode(user.FullName)}</h2>
+            <p>Please click the button below to confirm your email address:</p>
+            <p>
+                <a href='{confirmationLink}' style='background:#2d6cdf;color:#fff;padding:10px 20px;text-decoration:none;border-radius:5px;'>
+                    Confirm Email
+                </a>
+            </p>
+            <p>If the button doesn't work, copy and paste this link into your browser:</p>
+            <p>{confirmationLink}</p>
+        </div>";
 
-
+            await _emailService.SendEmailAsync(user.Email!, subject, body);
+        }
 
 
         private static string Base64UrlEncode(byte[] input)

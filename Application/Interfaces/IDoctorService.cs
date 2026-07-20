@@ -17,5 +17,6 @@ namespace Application.Interfaces
         Task<ApiResponse<DoctorDto>> GetByIdAsync(int id);
         Task<ApiResponse<DoctorDto>> UpdateAsync(int id, UpdateDoctorDto dto);
         Task<ApiResponse<bool>> DeleteAsync(int id);
+        Task<ApiResponse<List<DoctorCardDto>>> GetDoctorCardsForPatientsAsync(DoctorFilterDto filter);
     }
 }

@@ -11,7 +11,7 @@ namespace Application.Interfaces
         Task<ClinicDto> AddAsync(CreateClinicDto createClinicDto);
 
         Task<ClinicDto?> UpdateAsync(int id, UpdateClinicDto updateClinicDto);
-
+        Task<List<ClinicNameDto>> GetClinicNameAsync(string? name = null);
         Task<bool> DeleteAsync(int id);
     }
 }

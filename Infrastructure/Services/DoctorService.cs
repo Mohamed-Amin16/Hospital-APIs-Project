@@ -2,6 +2,7 @@
 using Application.DTOs.Doctor;
 using Application.Interfaces;
 using AutoMapper;
+using AutoMapper.QueryableExtensions;
 using Domain.Common; 
 using Domain.Entities;
 using Infrastructure.Data;
@@ -59,7 +60,40 @@ namespace Infrastructure.Services
             return new ApiResponse<List<DoctorDto>>(dtos, "Doctors retrieved successfully", 200);
         }
 
+        public async Task<ApiResponse<List<DoctorCardDto>>> GetDoctorCardsForPatientsAsync(DoctorFilterDto filter)
+        {
+            var query = _context.Doctors.AsNoTracking();
+
+            if (filter.ClinicId.HasValue)
+            {
+                query = query.Where(d => d.ClinicId == filter.ClinicId.Value);
+            }
+
+            if (!string.IsNullOrWhiteSpace(filter.Name))
+            {
+                var searchName = filter.Name.ToLower().Trim();
+                query = query.Where(d => (d.Name != null && d.Name.ToLower().Contains(searchName)) ||
+                                         (d.User != null && d.User.FullName.ToLower().Contains(searchName)));
+            }
+
+             if (filter.IsActive.HasValue)
+            {
+                query = query.Where(d => d.IsActive == filter.IsActive.Value);
+            }
+            else
+            {
+                query = query.Where(d => d.IsActive == true); 
+            }
+
+            var dtos = await query
+                .ProjectTo<DoctorCardDto>(_mapper.ConfigurationProvider)
+                .ToListAsync();
+
+            return new ApiResponse<List<DoctorCardDto>>(dtos, "Doctor cards filtered and retrieved successfully.", 200);
+        }
+
         // 2️⃣ Get Doctor By ID
+
         public async Task<ApiResponse<DoctorDto>> GetByIdAsync(int id)
         {
             var doctor = await _context.Doctors

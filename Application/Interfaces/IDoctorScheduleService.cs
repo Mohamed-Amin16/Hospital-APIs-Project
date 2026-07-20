@@ -10,5 +10,7 @@ namespace Application.Interfaces
         Task<ApiResponse<DoctorScheduleDto>> GetByIdAsync(int id);
         Task<ApiResponse<DoctorScheduleDto>> UpdateAsync(int id, UpdateDoctorScheduleDto dto);
         Task<ApiResponse<bool>> DeleteAsync(int id);
+        Task<ApiResponse<List<DoctorAvailableSlotsDto>>> GetAvailableSlotsByMonthAsync(int month, int doctorId);
+        Task<ApiResponse<List<DoctorDaySlotsDto>>> GetAvailableSlotsByDayAsync(int doctorId, DateOnly date);
     }
 }

@@ -2,6 +2,7 @@ using Application.DTOs;
 using Application.DTOs.Clinic;
 using Application.Interfaces;
 using Domain.Common;
+using Infrastructure.Services;
 using Microsoft.AspNetCore.Mvc;
 
 namespace API.Controllers
@@ -15,6 +16,13 @@ namespace API.Controllers
         public ClinicsController(IClinicServices clinicServices)
         {
             _clinicServices = clinicServices;
+        }
+        [HttpGet("GetClinicName")]
+        public async Task<IActionResult> GetClinicName(string ? name)
+        {
+                
+            var result = await _clinicServices.GetClinicNameAsync(name); 
+            return Ok(result);
         }
 
         [HttpGet]

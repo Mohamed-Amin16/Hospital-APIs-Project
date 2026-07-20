@@ -1,6 +1,7 @@
 ﻿using Application.DTOs.DoctorSchedule;
 using Application.Interfaces;
 using Domain.Common;
+using Infrastructure.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 
@@ -16,6 +17,7 @@ namespace API.Controllers
         {
             _scheduleService = scheduleService;
         }
+
 
         [HttpPost]
         [ProducesResponseType(typeof(ApiResponse<DoctorScheduleDto>), StatusCodes.Status200OK)]
@@ -51,7 +53,20 @@ namespace API.Controllers
 
             return Ok(result);
         }
-
+        [HttpGet("{doctorId}/month/{month}")]
+        [ProducesResponseType(typeof(ApiResponse<List<DoctorAvailableSlotsDto>>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> GetSchedualByMonth([FromRoute] int doctorId, [FromRoute] int month)
+        {
+            var result = await _scheduleService.GetAvailableSlotsByMonthAsync(month, doctorId);
+            return Ok(result);
+        }
+        [ProducesResponseType(typeof(ApiResponse<List<DoctorDaySlotsDto>>), StatusCodes.Status200OK)]
+        [HttpGet("{doctorId}/date/{date}")]
+        public async Task<IActionResult> GetSlotsByDay([FromRoute] int doctorId, [FromRoute] DateOnly date)
+        {
+            var result = await _scheduleService.GetAvailableSlotsByDayAsync(doctorId, date);
+            return Ok(result);
+        }
         [HttpPut("{id}")]
         [ProducesResponseType(typeof(ApiResponse<DoctorScheduleDto>), StatusCodes.Status200OK)]
         public async Task<IActionResult> Update(int id, [FromBody] UpdateDoctorScheduleDto dto)

@@ -1,6 +1,7 @@
 using Application.DTOs;
 using Application.DTOs.Auth;
 using Application.Interfaces;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace API.Controllers
@@ -74,6 +75,21 @@ namespace API.Controllers
 
             if (!result.IsSuccess)
                 return BadRequest(result);
+
+            return Ok(result);
+        }
+
+        [Authorize]
+        [HttpGet("GetCurrentUser")] 
+        public async Task<IActionResult> GetCurrentUser()
+        {
+            var result = await _authService.GetCurrentUserAsync(User);
+
+            if (!result.IsSuccess)
+            {
+                if (result.StatusCode == 401) return Unauthorized(result);
+                return BadRequest(result);
+            }
 
             return Ok(result);
         }

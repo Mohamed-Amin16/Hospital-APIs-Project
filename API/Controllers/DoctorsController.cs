@@ -1,6 +1,6 @@
 ﻿using Application.DTOs.Doctor;
 using Application.Interfaces;
-using Domain.Common; // عشان الـ ApiResponse
+using Domain.Common;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 
@@ -55,6 +55,14 @@ namespace API.Controllers
 
             return Ok(result);
         }
+        
+        [HttpGet("for-patients")]
+        public async Task<IActionResult> GetDoctorsForPatients([FromQuery] DoctorFilterDto filter)
+        {
+            var result = await _doctorService.GetDoctorCardsForPatientsAsync(filter);
+            return Ok(result);
+        }
+
 
         [HttpDelete("{id}")]
         [ProducesResponseType(typeof(ApiResponse<bool>), StatusCodes.Status200OK)]

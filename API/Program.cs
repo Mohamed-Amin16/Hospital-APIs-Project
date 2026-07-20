@@ -14,12 +14,53 @@ namespace API
 {
     public class Program
     {
-        public static void Main(string[] args)
+        public static async Task  Main(string[] args)
         {
             var builder = WebApplication.CreateBuilder(args);
 
             builder.Services.AddControllers();
-            builder.Services.AddOpenApi();
+
+            builder.Services.AddOpenApi(options =>
+            {
+                options.AddDocumentTransformer((document, context, cancellationToken) =>
+                {
+                    var scheme = new Microsoft.OpenApi.Models.OpenApiSecurityScheme
+                    {
+                        Type = Microsoft.OpenApi.Models.SecuritySchemeType.Http,
+                        Name = "Authorization",
+                        In = Microsoft.OpenApi.Models.ParameterLocation.Header,
+                        Scheme = "Bearer",
+                        BearerFormat = "JWT",
+                        Description = "Enter your JWT token in this format: Bearer {your_token_here}"
+                    };
+
+                    document.Components ??= new Microsoft.OpenApi.Models.OpenApiComponents();
+                    document.Components.SecuritySchemes.Add("Bearer", scheme);
+
+                    var requirement = new Microsoft.OpenApi.Models.OpenApiSecurityRequirement
+        {
+            {
+                new Microsoft.OpenApi.Models.OpenApiSecurityScheme
+                {
+                    Reference = new Microsoft.OpenApi.Models.OpenApiReference
+                    {
+                        Type = Microsoft.OpenApi.Models.ReferenceType.SecurityScheme,
+                        Id = "Bearer"
+                    }
+                },
+                Array.Empty<string>()
+            }
+        };
+
+                    document.SecurityRequirements ??= new List<Microsoft.OpenApi.Models.OpenApiSecurityRequirement>();
+                    document.SecurityRequirements.Add(requirement);
+
+                    return Task.CompletedTask;
+                });
+            });
+
+
+
 
             builder.Services.AddDbContext<ApplicationDbContext>(options =>
             {
@@ -79,13 +120,34 @@ namespace API
             builder.Services.AddScoped<IDoctorService, DoctorService>();
             builder.Services.AddScoped<IDoctorScheduleService, DoctorScheduleService>();
             builder.Services.AddScoped<IPatientService, PatientService>();
+            builder.Services.AddScoped<IEmployeeService, EmployeeService>();
+            builder.Services.AddScoped<ITelegramService, TelegramService>();
 
             // Mapping
             builder.Services.AddAutoMapper(typeof(MappingProfile));
             builder.Services.AddScoped<IDocumentService, DocumentService>();
 
             var app = builder.Build();
+           
+            using (var scope = app.Services.CreateScope())
+            {
+                var services = scope.ServiceProvider;
+                try
+                {
+                    var context = services.GetRequiredService<ApplicationDbContext>();
+                    var userManager = services.GetRequiredService<UserManager<User>>();
+                    var roleManager = services.GetRequiredService<RoleManager<IdentityRole>>();
 
+                    await context.Database.MigrateAsync();
+
+                    await ContextSeed.SeedAdminUserAsync(userManager, roleManager, context);
+                }
+                catch (Exception ex)
+                {
+                    var logger = services.GetRequiredService<ILogger<Program>>();
+                    logger.LogError(ex, "An error occurred during database migration or seeding.");
+                }
+            }
             app.MapOpenApi();
             app.UseSwaggerUI(options =>
             {

@@ -2,6 +2,7 @@
 using Application.DTOs.Clinic;
 using Application.DTOs.Doctor;
 using Application.DTOs.DoctorSchedule;
+using Application.DTOs.Employee;
 using Application.DTOs.Patient;
 using AutoMapper;
 using Domain.Entities;
@@ -26,7 +27,7 @@ namespace API.Mapping
                      .ForMember(dest => dest.NationalId, opt => opt.MapFrom(src => src.User.NationalId))
                      .ForMember(dest => dest.Picture, opt => opt.MapFrom(src => src.User.Picture))
                      .ForMember(dest => dest.ClinicName, opt => opt.MapFrom(src => src.Clinic.Name));
-            
+
             CreateMap<UpdateDoctorDto, Doctor>()
                 .ForMember(dest => dest.User, opt => opt.Ignore());
 
@@ -45,6 +46,24 @@ namespace API.Mapping
                .ForMember(dest => dest.User, opt => opt.Ignore());
             CreateMap<User, PatientDto>()
               .ForMember(dest => dest.Id, opt => opt.Ignore());
+
+            CreateMap<Doctor, DoctorCardDto>()
+    .ForMember(dest => dest.Name, opt => opt.MapFrom(src => src.Name ?? (src.User != null ? src.User.FullName : string.Empty)))
+    .ForMember(dest => dest.Picture, opt => opt.MapFrom(src => src.User != null ? src.User.Picture : null));
+
+            CreateMap<Clinic, ClinicNameDto>();
+
+            CreateMap<Employee, EmployeeDto>()
+        .ForMember(dest => dest.FullName, opt => opt.MapFrom(src => src.User != null ? src.User.FullName : string.Empty))
+        .ForMember(dest => dest.Email, opt => opt.MapFrom(src => src.User != null ? src.User.Email : null))
+        .ForMember(dest => dest.PhoneNumber, opt => opt.MapFrom(src => src.User != null ? src.User.PhoneNumber : null))
+        .ForMember(dest => dest.NationalId, opt => opt.MapFrom(src => src.User != null ? src.User.NationalId : null))
+        .ForMember(dest => dest.BirthDate, opt => opt.MapFrom(src => src.User != null ? src.User.BirthDate : null))
+        .ForMember(dest => dest.Picture, opt => opt.MapFrom(src => src.User != null ? src.User.Picture : null));
+
+            CreateMap<UpdateEmployeeDto, Employee>()
+        .ForAllMembers(opts => opts.Condition((src, dest, srcMember) => srcMember != null));
         }
+
     }
 }

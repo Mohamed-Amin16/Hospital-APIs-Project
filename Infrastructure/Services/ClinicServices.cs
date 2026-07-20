@@ -36,6 +36,21 @@ namespace Infrastructure.Services
 
             return _mapper.Map<List<ClinicDto>>(clinics);
         }
+        public async Task<List<ClinicNameDto>> GetClinicNameAsync(string? name = null)
+        {
+            var query = _context.Clinics
+                .Include(c => c.Doctors)
+                .AsNoTracking();
+
+            if (!string.IsNullOrWhiteSpace(name))
+            {
+                query = query.Where(c => c.Name.ToLower().Contains(name.ToLower().Trim()));
+            }
+
+            var clinics = await query.ToListAsync();
+
+            return _mapper.Map<List<ClinicNameDto>>(clinics);
+        }
 
         public async Task<ClinicDto> GetByIdAsync(int id)
         {
