@@ -20,6 +20,9 @@ namespace Infrastructure.Data
         public DbSet<Clinic> Clinics { get; set; }
         public DbSet<Employee> Employees { get; set; }
         public DbSet<DoctorSchedule> DoctorSchedules { get; set; }
+        public DbSet<Appointment> Appointments { get; set; }
+        public DbSet<RadiologyRequest> RadiologyRequests { get; set; }
+        public DbSet<RadiologyTest> RadiologyTests { get; set; }
 
 
 

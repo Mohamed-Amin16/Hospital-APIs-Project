@@ -168,15 +168,14 @@ namespace Infrastructure.Services
             var doctor = await _context.Doctors
                 .Include(d => d.User)
                 .Include(d => d.Schedules)   
-                .Include(d => d.Appointments)
                 .FirstOrDefaultAsync(d => d.Id == id);
 
             if (doctor == null)
             {
-                return new ApiResponse<bool>(false, "Doctor not found", 404, false);
+                return new ApiResponse<bool>(false, "Doctor not found", 404);
             }
 
-            bool hasRelatedData = doctor.Schedules.Any() || doctor.Appointments.Any();
+            bool hasRelatedData = doctor.Schedules.Any();
 
             if (hasRelatedData)
             {

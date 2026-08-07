@@ -1,11 +1,6 @@
 ﻿using Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace Infrastructure.Data.Configurations
 {
@@ -15,13 +10,17 @@ namespace Infrastructure.Data.Configurations
         {
             builder.HasKey(v => v.Id);
 
-            builder.Property(v => v.Diagnosis)
-                   .IsRequired();
+            builder.Property(v => v.PatientName)
+                .IsRequired()
+                .HasMaxLength(150);
 
-            builder.HasOne(v => v.Appointment)
-                    .WithOne(a => a.Visit)
-                    .HasForeignKey<Visit>(v => v.AppointmentId)
-                    .OnDelete(DeleteBehavior.Restrict);
-        }
+            builder.Property(v => v.DoctorName)
+                .IsRequired()
+                .HasMaxLength(150);
+
+            builder.Property(v => v.Diagnosis)
+                .HasMaxLength(1000);
+
         }
     }
+}

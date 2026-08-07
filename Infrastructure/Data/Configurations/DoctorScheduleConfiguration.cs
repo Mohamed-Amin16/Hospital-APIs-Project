@@ -36,6 +36,12 @@ namespace Infrastructure.Data.Configurations
                    .WithMany(d => d.Schedules)
                    .HasForeignKey(s => s.DoctorId)
                    .OnDelete(DeleteBehavior.Cascade);
+
+            builder.HasMany(s => s.Appointments)
+                   .WithOne(a => a.DoctorSchedule)
+                   .HasForeignKey(a => a.DoctorScheduleId)
+                   .OnDelete(DeleteBehavior.Restrict);
+
         }
     }
 }

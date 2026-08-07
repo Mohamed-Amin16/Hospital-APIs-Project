@@ -244,14 +244,14 @@ namespace Application.Auth
         }
         public async Task<AuthResponseDto> RegisterEmployeeAsync(RegisterEmployeeDto dto)
         {
-            var allowedRoles = new List<string> { "Assistant", "Reception" };
+            var allowedRoles = new List<string> { "Assistant", "Reception", "Radiologist" };
             if (!allowedRoles.Contains(dto.JobTitle))
             {
                 return new AuthResponseDto
                 {
                     IsSuccess = false,
                     StatusCode = 400,
-                    Message = "Invalid Job Title. Allowed roles are: Assistant or Reception"
+                    Message = "Invalid Job Title. Allowed roles are: Assistant, Reception, or Radiologist"
                 };
             }
 
@@ -289,7 +289,7 @@ namespace Application.Auth
                 return new AuthResponseDto { IsSuccess = false, StatusCode = 400, Message = errors };
             }
 
-            user.Employee = new Employee
+            var employee = new Employee
             {
                 UserId = user.Id,
                 JobTitle = dto.JobTitle,
@@ -298,7 +298,9 @@ namespace Application.Auth
                 Salary = 0
             };
 
-            await _userManager.UpdateAsync(user);
+            _context.Employees.Add(employee);
+            await _context.SaveChangesAsync();
+
             if (!await _roleManager.RoleExistsAsync(dto.JobTitle))
             {
                 await _roleManager.CreateAsync(new IdentityRole(dto.JobTitle));
@@ -313,7 +315,6 @@ namespace Application.Auth
                 Message = $"{dto.JobTitle} registered successfully."
             };
         }
-
         public async Task<AuthResponseDto> ConfirmEmailAsync(string userId, string token)
         {
             var user = await _userManager.FindByIdAsync(userId);

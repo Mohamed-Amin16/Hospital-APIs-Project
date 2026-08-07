@@ -240,7 +240,7 @@ namespace Infrastructure.Services
             var schedule = await _context.DoctorSchedules.FindAsync(id);
             if (schedule == null)
             {
-                return new ApiResponse<bool>(false, "Schedule not found.", 404, false);
+                return new ApiResponse<bool>(false, "Schedule not found.", 404);
             }
 
             _context.DoctorSchedules.Remove(schedule);

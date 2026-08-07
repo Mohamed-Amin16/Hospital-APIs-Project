@@ -9,16 +9,17 @@ namespace Domain.Entities
     public class Visit
     {
         public int Id { get; set; }
-        public int AppointmentId { get; set; }
+
+        public string PatientName { get; set; }
+        
+        public string DoctorName { get; set; }
         public string Diagnosis { get; set; }
-        public string? PrescriptionPath { get; set; }
-        public DateTime VisitDate { get; set; } = DateTime.Now;
+        
+        public int? AppointmentId { get; set; }
+        public Appointment? Appointment { get; set; }
 
-
-        public Appointment Appointment { get; set; }
-
-        //public ICollection<LabTest> LabTests { get; set; } = new HashSet<LabTest>();
-        //public ICollection<RadiologyTest> RadiologyTests { get; set; } = new HashSet<RadiologyTest>();
-
+        public DateTime VisitDate { get; set; } = DateTime.UtcNow;
+        
+        public ICollection<RadiologyRequest> RadiologyRequests { get; set; } = new List<RadiologyRequest>();
     }
 }

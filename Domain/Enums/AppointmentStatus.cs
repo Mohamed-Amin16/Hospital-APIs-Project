@@ -13,6 +13,7 @@ namespace Domain.Enums
         Completed = 3,
         Delayed = 4,
         MovedToEnd = 5,   
-        NoShow = 6     
+        NoShow = 6 ,
+        Cancelled = 7,
     }
 }

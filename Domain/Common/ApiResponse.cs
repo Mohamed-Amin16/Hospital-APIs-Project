@@ -18,5 +18,13 @@
             StatusCode = statusCode;
             IsSuccess = isSuccess;
         }
+
+        public ApiResponse(string message, int statusCode, bool isSuccess = false)
+        {
+            Message = message;
+            StatusCode = statusCode;
+            IsSuccess = isSuccess;
+            Data = default;
+        }
     }
 }

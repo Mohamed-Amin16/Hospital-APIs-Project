@@ -20,5 +20,7 @@ namespace Domain.Entities
         public bool IsActive { get; set; }
 
         public Doctor Doctor { get; set; }
+
+        public ICollection<Appointment> Appointments { get; set; } = new List<Appointment>();
     }
 }

@@ -121,6 +121,8 @@ namespace API
             builder.Services.AddScoped<IDoctorScheduleService, DoctorScheduleService>();
             builder.Services.AddScoped<IPatientService, PatientService>();
             builder.Services.AddScoped<IEmployeeService, EmployeeService>();
+            builder.Services.AddScoped<IAppointmentService, AppointmentService>();
+            builder.Services.AddScoped<IRadiologyService, RadiologyService>();
             builder.Services.AddScoped<ITelegramService, TelegramService>();
 
             // Mapping
