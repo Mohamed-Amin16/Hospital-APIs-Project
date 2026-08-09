@@ -1,0 +1,114 @@
+﻿using Application.DTOs.Common;
+using Application.DTOs.Prescription;
+using Application.Interfaces.Services;
+using Domain.Common;
+using Domain.Entities;
+using Infrastructure.Data;
+using Microsoft.EntityFrameworkCore;
+
+namespace Application.Services
+{
+    public class PrescriptionService : IPrescriptionService
+    {
+        private readonly ApplicationDbContext _context;
+
+        public PrescriptionService(ApplicationDbContext context)
+        {
+            _context = context;
+        }
+
+        public async Task<ApiResponse<Pagination<PrescriptionResponseDto>>> GetAllAsync(PaginationParams param)
+        {
+            var query = _context.Prescriptions
+                .Include(p => p.Visit)
+                    .ThenInclude(v => v.Appointment)
+                .Include(p => p.Visit)
+                    .ThenInclude(v => v.Appointment)
+                .Include(p => p.PrescriptionItems)
+                    .ThenInclude(pi => pi.Medicine)
+                        .ThenInclude(m => m.PharmacyInventory)
+                .AsNoTracking();
+
+            var totalCount = await query.CountAsync();
+
+            var prescriptions = await query
+                .OrderByDescending(p => p.Date)
+                .Skip((param.PageIndex - 1) * param.PageSize)
+                .Take(param.PageSize)
+                .ToListAsync();
+
+            var data = prescriptions.Select(MapToResponseDto).ToList();
+
+            var paginationData = new Pagination<PrescriptionResponseDto>(
+                param.PageIndex, param.PageSize, totalCount, data);
+
+            return new ApiResponse<Pagination<PrescriptionResponseDto>>(paginationData, "Prescriptions retrieved successfully.", 200);
+        }
+
+        public async Task<ApiResponse<PrescriptionResponseDto>> GetByIdAsync(int id)
+        {
+            var prescription = await _context.Prescriptions
+                .Include(p => p.Visit)
+                    .ThenInclude(v => v.Appointment)
+                        .ThenInclude(a => a.Patient)
+                .Include(p => p.Visit)
+                    .ThenInclude(v => v.Appointment)
+                        .ThenInclude(a => a.DoctorSchedule)
+                            .ThenInclude(ds => ds.Doctor)
+                .Include(p => p.PrescriptionItems)
+                    .ThenInclude(pi => pi.Medicine)
+                        .ThenInclude(m => m.PharmacyInventory)
+                .AsNoTracking()
+                .FirstOrDefaultAsync(p => p.Id == id);
+
+            if (prescription == null)
+                return new ApiResponse<PrescriptionResponseDto>("Prescription not found.", 404);
+
+            return new ApiResponse<PrescriptionResponseDto>(MapToResponseDto(prescription), "Prescription retrieved successfully.", 200);
+        }
+
+
+        private static PrescriptionResponseDto MapToResponseDto(Prescription p)
+        {
+            var items = p.PrescriptionItems.Select(item => new PrescriptionItemResponseDto
+            {
+                Id = item.Id,
+                MedicineId = item.MedicineId,
+                MedicineName = item.Medicine?.Name ?? string.Empty,
+                Dosage = item.Dosage,
+                Frequency = item.Frequency,
+                Duration = item.Duration,
+                Instruction = item.Instruction,
+                Quantity = item.Quantity,
+                UnitPrice = item.Medicine?.PharmacyInventory?.UnitPrice ?? 0
+
+            }).ToList();
+
+            string patientName = !string.IsNullOrWhiteSpace(p.Visit?.PatientName)
+                ? p.Visit.PatientName
+                : (p.Visit?.Appointment?.Patient != null
+                    ? $"{p.Visit.Appointment.Patient.User.FullName}"
+                    : string.Empty);
+
+            string doctorName = !string.IsNullOrWhiteSpace(p.Visit?.DoctorName)
+                ? p.Visit.DoctorName
+                : (p.Visit?.Appointment?.DoctorSchedule?.Doctor != null
+                    ? $"Dr. {p.Visit.Appointment.DoctorSchedule.Doctor.Name}"
+                    : string.Empty);
+
+            return new PrescriptionResponseDto
+            {
+                Id = p.Id,
+                VisitId = p.VisitId,
+                PatientName = patientName,
+                DoctorName = doctorName,
+                Date = p.Date,
+                Notes = p.Notes,
+                TotalAmount = items.Sum(i => i.TotalPrice),
+                
+                Items = items
+                
+            };
+        }
+    }
+}

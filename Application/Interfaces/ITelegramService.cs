@@ -4,6 +4,6 @@ namespace Application.Interfaces
 {
     public interface ITelegramService
     {
-        Task<bool> SendReportAsync(string message, List<IFormFile> images);
+        Task<bool> SendReportAsync(string message, string phone, List<IFormFile> images);
     }
 }

@@ -19,9 +19,21 @@ namespace API.Controllers
         [Consumes("multipart/form-data")]
         public async Task<IActionResult> SubmitReport([FromForm] SubmitReportDto dto)
         {
-            // بنمرر البيانات من الـ DTO للسيرفيس مباشرة
-            var result = await _telegramService.SendReportAsync(dto.Message, dto.Images);
+            // تم إضافة تمرير dto.Phone لخدمة تيليجرام
+            var result = await _telegramService.SendReportAsync(dto.Message, dto.Phone, dto.Images);
+
             return result ? Ok("تم إرسال التقرير بنجاح") : BadRequest("فشل في الإرسال");
         }
+    }
+
+    // الـ DTO الخاص باستقبال البيانات من الفيلدز
+    public class SubmitReportDto
+    {
+        public string Message { get; set; }
+
+        // أضفنا الخاصية هنا لاستقبال رقم الواتساب
+        public string Phone { get; set; }
+
+        public List<IFormFile>? Images { get; set; }
     }
 }

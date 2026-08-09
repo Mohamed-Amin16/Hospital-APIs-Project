@@ -19,7 +19,11 @@ namespace Domain.Entities
         public Appointment? Appointment { get; set; }
 
         public DateTime VisitDate { get; set; } = DateTime.UtcNow;
-        
+
+        public string? PrescriptionImageUrl { get; set; }
+        public Prescription? Prescription { get; set; }
         public ICollection<RadiologyRequest> RadiologyRequests { get; set; } = new List<RadiologyRequest>();
+        public ICollection<LabRequest> LabRequests { get; set; } = new List<LabRequest>();
+
     }
 }

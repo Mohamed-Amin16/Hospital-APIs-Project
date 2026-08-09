@@ -21,9 +21,16 @@ namespace Infrastructure.Data
         public DbSet<Employee> Employees { get; set; }
         public DbSet<DoctorSchedule> DoctorSchedules { get; set; }
         public DbSet<Appointment> Appointments { get; set; }
+        public DbSet<Visit> Visits { get; set; }
         public DbSet<RadiologyRequest> RadiologyRequests { get; set; }
         public DbSet<RadiologyTest> RadiologyTests { get; set; }
+        public DbSet<LabRequest> LabRequest { get; set; }
+        public DbSet<LabTest> LabTest { get; set; }
+        public DbSet<Medicine> Medicines { get; set; }
 
+        public DbSet<Prescription> Prescriptions { get; set; }
+        public DbSet<PrescriptionItem> PrescriptionItems { get; set; }
+        public DbSet<PharmacyInventory> PharmacyInventories { get; set; }
 
 
         protected override void OnModelCreating(ModelBuilder builder)

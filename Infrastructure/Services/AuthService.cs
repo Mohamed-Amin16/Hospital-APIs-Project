@@ -244,7 +244,7 @@ namespace Application.Auth
         }
         public async Task<AuthResponseDto> RegisterEmployeeAsync(RegisterEmployeeDto dto)
         {
-            var allowedRoles = new List<string> { "Assistant", "Reception", "Radiologist" };
+            var allowedRoles = new List<string> { "Assistant", "Reception", "Radiologist" , "LabTechnician" , "Pharmacist" , "Manager" };
             if (!allowedRoles.Contains(dto.JobTitle))
             {
                 return new AuthResponseDto

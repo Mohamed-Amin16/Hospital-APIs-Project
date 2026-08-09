@@ -1,7 +1,9 @@
 using API.Mapping;
 using Application.Auth;
-using Domain.Entities;
 using Application.Interfaces;
+using Application.Interfaces.Services;
+using Application.Services;
+using Domain.Entities;
 using Infrastructure.Data;
 using Infrastructure.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -122,7 +124,12 @@ namespace API
             builder.Services.AddScoped<IPatientService, PatientService>();
             builder.Services.AddScoped<IEmployeeService, EmployeeService>();
             builder.Services.AddScoped<IAppointmentService, AppointmentService>();
+            builder.Services.AddScoped<IVisitService, VisitService>();
             builder.Services.AddScoped<IRadiologyService, RadiologyService>();
+            builder.Services.AddScoped<ILabService, LabService>();
+            builder.Services.AddScoped<IMedicineService, MedicineService>();
+            builder.Services.AddScoped<IPrescriptionService, PrescriptionService>();
+            builder.Services.AddScoped<IPharmacyInventoryService, PharmacyInventoryService>();
             builder.Services.AddScoped<ITelegramService, TelegramService>();
 
             // Mapping
