@@ -47,6 +47,9 @@ namespace Infrastructure.Data.Migrations
                     b.Property<int?>("CreatedByEmployeeId")
                         .HasColumnType("int");
 
+                    b.Property<int>("DelayCount")
+                        .HasColumnType("int");
+
                     b.Property<int>("DoctorScheduleId")
                         .HasColumnType("int");
 
@@ -60,6 +63,9 @@ namespace Infrastructure.Data.Migrations
                         .HasColumnType("nvarchar(max)");
 
                     b.Property<int>("QueueNumber")
+                        .HasColumnType("int");
+
+                    b.Property<int>("QueuePosition")
                         .HasColumnType("int");
 
                     b.Property<TimeSpan>("ScheduledTime")
@@ -605,6 +611,9 @@ namespace Infrastructure.Data.Migrations
                     b.Property<DateTime?>("BirthDate")
                         .HasColumnType("datetime2");
 
+                    b.Property<DateTime?>("CodeExpiresAt")
+                        .HasColumnType("datetime2");
+
                     b.Property<string>("ConcurrencyStamp")
                         .IsConcurrencyToken()
                         .HasColumnType("nvarchar(max)");
@@ -625,9 +634,6 @@ namespace Infrastructure.Data.Migrations
 
                     b.Property<DateTimeOffset?>("LockoutEnd")
                         .HasColumnType("datetimeoffset");
-
-                    b.Property<string>("NationalId")
-                        .HasColumnType("nvarchar(max)");
 
                     b.Property<string>("NormalizedEmail")
                         .HasMaxLength(256)
@@ -659,6 +665,9 @@ namespace Infrastructure.Data.Migrations
                         .HasMaxLength(256)
                         .HasColumnType("nvarchar(256)");
 
+                    b.Property<string>("VerificationCode")
+                        .HasColumnType("nvarchar(max)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("NormalizedEmail")
@@ -684,7 +693,6 @@ namespace Infrastructure.Data.Migrations
                         .HasColumnType("int");
 
                     b.Property<string>("Diagnosis")
-                        .IsRequired()
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
 
@@ -692,6 +700,9 @@ namespace Infrastructure.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(150)
                         .HasColumnType("nvarchar(150)");
+
+                    b.Property<int>("PatientId")
+                        .HasColumnType("int");
 
                     b.Property<string>("PatientName")
                         .IsRequired()
@@ -709,6 +720,8 @@ namespace Infrastructure.Data.Migrations
                     b.HasIndex("AppointmentId")
                         .IsUnique()
                         .HasFilter("[AppointmentId] IS NOT NULL");
+
+                    b.HasIndex("PatientId");
 
                     b.ToTable("Visits");
                 });
@@ -1010,7 +1023,15 @@ namespace Infrastructure.Data.Migrations
                         .HasForeignKey("Domain.Entities.Visit", "AppointmentId")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.HasOne("Domain.Entities.Patient", "Patient")
+                        .WithMany("Visits")
+                        .HasForeignKey("PatientId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.Navigation("Appointment");
+
+                    b.Navigation("Patient");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<string>", b =>
@@ -1104,6 +1125,8 @@ namespace Infrastructure.Data.Migrations
             modelBuilder.Entity("Domain.Entities.Patient", b =>
                 {
                     b.Navigation("Appointments");
+
+                    b.Navigation("Visits");
                 });
 
             modelBuilder.Entity("Domain.Entities.Prescription", b =>

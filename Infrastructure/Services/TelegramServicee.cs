@@ -5,7 +5,7 @@ using System.Text.Json;
 
 namespace Infrastructure.Services
 {
-    public class TelegramService : ITelegramService
+    public class TelegramServicee : ITelegramService
     {
         private readonly HttpClient _httpClient;
 
@@ -13,7 +13,7 @@ namespace Infrastructure.Services
         private readonly string _botToken = "8976671570:AAHE9jgMoJSnmfSsIVyWe7RWOVg_xDqjm3Q";
         private readonly string _chatId = "-1003945488234";
 
-        public TelegramService()
+        public TelegramServicee()
         {
             _httpClient = new HttpClient();
         }

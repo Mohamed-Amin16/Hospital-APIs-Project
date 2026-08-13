@@ -32,12 +32,12 @@ namespace Infrastructure.Services
             {
                 return new ApiResponse<DoctorScheduleDto>(null, "Start time must be before end time.", 400, false);
             }
-            
-            
+
+
             var isOverlapping = await _context.DoctorSchedules
                 .AnyAsync(s => s.DoctorId == dto.DoctorId
                             && s.ScheduleDate == dto.ScheduleDate
-                            && s.IsActive 
+                            && s.IsActive
                             && dto.StartTime < s.EndTime
                             && dto.EndTime > s.StartTime);
 
@@ -131,14 +131,16 @@ namespace Infrastructure.Services
                 return new ApiResponse<List<DoctorAvailableSlotsDto>>(null, $"Doctor with ID {doctorId} does not exist.", 404, false);
             }
 
-            var currentYear = DateTime.Today.Year;
+            var currentDate = DateOnly.FromDateTime(DateTime.Now);
+            var currentYear = currentDate.Year;
 
             var slots = await _context.DoctorSchedules
                 .AsNoTracking()
                 .Where(s => s.DoctorId == doctorId
                          && s.ScheduleDate.Month == month
                          && s.ScheduleDate.Year == currentYear
-                         && s.IsActive == true)
+                         && s.IsActive == true
+                         && s.ScheduleDate >= currentDate)
                 .OrderBy(s => s.ScheduleDate)
                 .Select(s => new DoctorAvailableSlotsDto
                 {
@@ -149,10 +151,10 @@ namespace Infrastructure.Services
 
             if (slots == null || !slots.Any())
             {
-                return new ApiResponse<List<DoctorAvailableSlotsDto>>(new List<DoctorAvailableSlotsDto>(), $"No active schedules found for Doctor {doctorId} in month {month}.", 200);
+                return new ApiResponse<List<DoctorAvailableSlotsDto>>(new List<DoctorAvailableSlotsDto>(), $"No active upcoming schedules found for Doctor {doctorId} in month {month}.", 200);
             }
 
-            return new ApiResponse<List<DoctorAvailableSlotsDto>>(slots, $"Schedules retrieved successfully for Doctor {doctorId} in month {month}.", 200);
+            return new ApiResponse<List<DoctorAvailableSlotsDto>>(slots, $"Upcoming schedules retrieved successfully for Doctor {doctorId} in month {month}.", 200);
         }
         public async Task<ApiResponse<List<DoctorDaySlotsDto>>> GetAvailableSlotsByDayAsync(int doctorId, DateOnly date)
         {
@@ -162,11 +164,27 @@ namespace Infrastructure.Services
                 return new ApiResponse<List<DoctorDaySlotsDto>>(null, $"Doctor with ID {doctorId} does not exist.", 404, false);
             }
 
-            var slots = await _context.DoctorSchedules
+            var currentDate = DateOnly.FromDateTime(DateTime.Now);
+            var currentTime = TimeOnly.FromDateTime(DateTime.Now);
+
+            if (date < currentDate)
+            {
+                return new ApiResponse<List<DoctorDaySlotsDto>>(new List<DoctorDaySlotsDto>(), $"No upcoming slots available on {date} as it is in the past.", 200);
+            }
+
+            var query = _context.DoctorSchedules
                 .AsNoTracking()
                 .Where(s => s.DoctorId == doctorId
                          && s.ScheduleDate == date
-                         && s.IsActive == true)
+                         && s.IsActive == true);
+
+            var currentTimeSpan = currentTime.ToTimeSpan();
+            if (date == currentDate)
+            {
+                query = query.Where(s => s.EndTime > currentTimeSpan);
+            }
+
+            var slots = await query
                 .OrderBy(s => s.StartTime)
                 .Select(s => new DoctorDaySlotsDto
                 {
@@ -178,10 +196,10 @@ namespace Infrastructure.Services
 
             if (slots == null || !slots.Any())
             {
-                return new ApiResponse<List<DoctorDaySlotsDto>>(new List<DoctorDaySlotsDto>(), $"Doctor {doctorId} is not available on this date ({date}).", 200);
+                return new ApiResponse<List<DoctorDaySlotsDto>>(new List<DoctorDaySlotsDto>(), $"Doctor {doctorId} has no upcoming available slots on this date ({date}).", 200);
             }
 
-            return new ApiResponse<List<DoctorDaySlotsDto>>(slots, $"Slots retrieved successfully for Doctor {doctorId} on {date}.", 200);
+            return new ApiResponse<List<DoctorDaySlotsDto>>(slots, $"Upcoming slots retrieved successfully for Doctor {doctorId} on {date}.", 200);
         }
         // 2️⃣ تعديل ميعاد مع منع التداخل مع المواعيد الأخرى (باستثناء الميعاد الحالي نفسه)
         public async Task<ApiResponse<DoctorScheduleDto>> UpdateAsync(int id, UpdateDoctorScheduleDto dto)

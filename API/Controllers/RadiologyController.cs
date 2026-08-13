@@ -1,4 +1,5 @@
-﻿using Application.DTOs.Radiology;
+﻿using Application.DTOs.Common;
+using Application.DTOs.Radiology;
 using Application.Interfaces;
 using Domain.Common;
 using Domain.Enums;
@@ -29,14 +30,21 @@ namespace WebAPI.Controllers
         }
 
         [HttpGet("tests")]
-        [ProducesResponseType(typeof(ApiResponse<IEnumerable<RadiologyTestDto>>), StatusCodes.Status200OK)]
-        public async Task<IActionResult> GetAllActiveTests([FromQuery] string? search)
+        [ProducesResponseType(typeof(ApiResponse<Pagination<RadiologyTestDto>>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> GetActiveTests([FromQuery] PaginationParams param)
         {
-            var response = await _radiologyService.GetAllActiveTestsAsync(search);
-            return StatusCode(response.StatusCode, response);
+            try
+            {
+                var result = await _radiologyService.GetAllActiveTestsAsync(param);
+                return StatusCode(result.StatusCode, result);
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new ApiResponse<object>($"An error occurred: {ex.Message}", 500, false));
+            }
         }
 
-       [HttpGet("tests/{id:int}")]
+        [HttpGet("tests/{id:int}")]
         [ProducesResponseType(typeof(ApiResponse<RadiologyTestDto>), StatusCodes.Status200OK)]
         [ProducesResponseType(typeof(ApiResponse<RadiologyTestDto>), StatusCodes.Status404NotFound)]
         public async Task<IActionResult> GetTestById(int id)
@@ -46,11 +54,21 @@ namespace WebAPI.Controllers
         }
 
         [HttpGet("requests")]
-        [ProducesResponseType(typeof(ApiResponse<IEnumerable<PendingRadiologyRequestDto>>), StatusCodes.Status200OK)]
-        public async Task<IActionResult> GetRequests([FromQuery] RadiologyRequestStatus? status, [FromQuery] string? search)
+        [ProducesResponseType(typeof(ApiResponse<Pagination<PendingRadiologyRequestDto>>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> GetRadiologyRequests(
+    [FromQuery] PaginationParams param,
+    [FromQuery] RadiologyRequestStatus? status
+    )
         {
-            var response = await _radiologyService.GetRequestsAsync(status, search);
-            return StatusCode(response.StatusCode, response);
+            try
+            {
+                var result = await _radiologyService.GetRequestsAsync(param, status);
+                return StatusCode(result.StatusCode, result);
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new ApiResponse<object>($"An error occurred: {ex.Message}", 500, false));
+            }
         }
         [HttpGet("requests/{requestId:int}")]
         [ProducesResponseType(typeof(ApiResponse<PendingRadiologyRequestDto>), StatusCodes.Status200OK)]
@@ -87,6 +105,43 @@ namespace WebAPI.Controllers
         {
             var response = await _radiologyService.DeleteTestAsync(id);
             return StatusCode(response.StatusCode, response);
+        }
+        [HttpGet("patient/{patientId}")]
+        [ProducesResponseType(typeof(ApiResponse<List<PatientRadiologyRequestsDto>>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ApiResponse<List<PatientRadiologyRequestsDto>>), StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> GetAllRadiologyRequestsByPatientId(int patientId)
+        {
+            try
+            {
+                var result = await _radiologyService.GetAllRadiologyRequestsByPatientIdAsync(patientId);
+                return StatusCode(result.StatusCode, result);
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(StatusCodes.Status500InternalServerError, new ApiResponse<List<PatientRadiologyRequestsDto>>(
+                    message: $"An error occurred while retrieving radiology requests: {ex.Message}",
+                    statusCode: 500
+                ));
+            }
+        }
+
+        [HttpGet("patient/{patientId}/latest")]
+        [ProducesResponseType(typeof(ApiResponse<PatientRadiologyRequestsDto>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ApiResponse<PatientRadiologyRequestsDto>), StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> GetLatestRadiologyResultByPatientId(int patientId)
+        {
+            try
+            {
+                var result = await _radiologyService.GetLatestRadiologyResultByPatientIdAsync(patientId);
+                return StatusCode(result.StatusCode, result);
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(StatusCodes.Status500InternalServerError, new ApiResponse<PatientRadiologyRequestsDto>(
+                    message: $"An error occurred while retrieving the latest radiology result: {ex.Message}",
+                    statusCode: 500
+                ));
+            }
         }
     }
 }

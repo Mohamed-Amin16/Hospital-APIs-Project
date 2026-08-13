@@ -16,7 +16,96 @@ namespace Application.Services
         {
             _context = context;
         }
+        public async Task<ApiResponse<List<PatientPrescriptionDetailsDto>>> GetAllPrescriptionsByPatientIdAsync(int patientId)
+        {
+            var patientExists = await _context.Patients.AnyAsync(p => p.Id == patientId);
+            if (!patientExists)
+            {
+                return new ApiResponse<List<PatientPrescriptionDetailsDto>>(null, "Patient not found.", 404, false);
+            }
 
+            var visits = await _context.Visits
+                .AsNoTracking()
+                .Include(v => v.Prescription)
+                    .ThenInclude(p => p.PrescriptionItems)
+                        .ThenInclude(pi => pi.Medicine)
+                .Where(v => v.PatientId == patientId && (v.PrescriptionImageUrl != null || v.Prescription != null))
+                .OrderByDescending(v => v.VisitDate)
+                .Select(v => new PatientPrescriptionDetailsDto
+                {
+                    VisitId = v.Id,
+                    VisitDate = v.VisitDate,
+                    DoctorName = v.DoctorName,
+                    Diagnosis = v.Diagnosis,
+                    PrescriptionImageUrl = v.PrescriptionImageUrl,
+                    PrescriptionId = v.Prescription != null ? v.Prescription.Id : (int?)null,
+                    PrescriptionNotes = v.Prescription != null ? v.Prescription.Notes : string.Empty,
+                    PrescriptionItems = v.Prescription != null
+                        ? v.Prescription.PrescriptionItems.Select(pi => new PrescriptionItemDto
+                        {
+                            MedicineName = pi.Medicine.Name,
+                            ActiveIngredient = pi.Medicine.ActiveIngredient,
+                            Form = pi.Medicine.Form.ToString(),
+                            Dosage = pi.Dosage.ToString(),
+                            Frequency = pi.Frequency.ToString(),
+                            Duration = pi.Duration.ToString(),
+                            Instruction = pi.Instruction.ToString(),
+                            Quantity = pi.Quantity
+                        }).ToList()
+                        : new List<PrescriptionItemDto>()
+                })
+                .ToListAsync();
+
+            return new ApiResponse<List<PatientPrescriptionDetailsDto>>(visits, "Patient prescriptions retrieved successfully.", 200);
+        }
+
+        public async Task<ApiResponse<PatientPrescriptionDetailsDto>> GetLatestPrescriptionByPatientIdAsync(int patientId)
+        {
+            var patientExists = await _context.Patients.AnyAsync(p => p.Id == patientId);
+            if (!patientExists)
+            {
+                return new ApiResponse<PatientPrescriptionDetailsDto>(null, "Patient not found.", 404, false);
+            }
+
+            var latestVisit = await _context.Visits
+                .AsNoTracking()
+                .Include(v => v.Prescription)
+                    .ThenInclude(p => p.PrescriptionItems)
+                        .ThenInclude(pi => pi.Medicine)
+                .Where(v => v.PatientId == patientId && (v.PrescriptionImageUrl != null || v.Prescription != null))
+                .OrderByDescending(v => v.VisitDate)
+                .Select(v => new PatientPrescriptionDetailsDto
+                {
+                    VisitId = v.Id,
+                    VisitDate = v.VisitDate,
+                    DoctorName = v.DoctorName,
+                    Diagnosis = v.Diagnosis,
+                    PrescriptionImageUrl = v.PrescriptionImageUrl,
+                    PrescriptionId = v.Prescription != null ? v.Prescription.Id : (int?)null,
+                    PrescriptionNotes = v.Prescription != null ? v.Prescription.Notes : string.Empty,
+                    PrescriptionItems = v.Prescription != null
+                        ? v.Prescription.PrescriptionItems.Select(pi => new PrescriptionItemDto
+                        {
+                            MedicineName = pi.Medicine.Name,
+                            ActiveIngredient = pi.Medicine.ActiveIngredient,
+                            Form = pi.Medicine.Form.ToString(),
+                            Dosage = pi.Dosage.ToString(),
+                            Frequency = pi.Frequency.ToString(),
+                            Duration = pi.Duration.ToString(),
+                            Instruction = pi.Instruction.ToString(),
+                            Quantity = pi.Quantity
+                        }).ToList()
+                        : new List<PrescriptionItemDto>()
+                })
+                .FirstOrDefaultAsync();
+
+            if (latestVisit == null)
+            {
+                return new ApiResponse<PatientPrescriptionDetailsDto>(null, "No prescriptions found for this patient.", 404, false);
+            }
+
+            return new ApiResponse<PatientPrescriptionDetailsDto>(latestVisit, "Latest prescription retrieved successfully.", 200);
+        }
         public async Task<ApiResponse<Pagination<PrescriptionResponseDto>>> GetAllAsync(PaginationParams param)
         {
             var query = _context.Prescriptions

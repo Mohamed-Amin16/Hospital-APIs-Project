@@ -9,11 +9,12 @@ namespace Domain.Entities
     public class Visit
     {
         public int Id { get; set; }
-
+        public int PatientId { get; set; }
+        public Patient Patient { get; set; } = null!;
         public string PatientName { get; set; }
         
         public string DoctorName { get; set; }
-        public string Diagnosis { get; set; }
+        public string? Diagnosis { get; set; }
         
         public int? AppointmentId { get; set; }
         public Appointment? Appointment { get; set; }

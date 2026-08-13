@@ -21,6 +21,7 @@ namespace Application.DTOs.Appointment
         public TimeSpan ExpectedStartTime { get; set; }
         public TimeSpan? ActualStartTime { get; set; }
         public int QueueNumber { get; set; }
+        public int QueuePosition { get; set; }
 
         public string Status { get; set; } = string.Empty;
         public string? PatientNotes { get; set; }

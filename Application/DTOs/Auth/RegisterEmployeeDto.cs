@@ -13,7 +13,6 @@ namespace Application.DTOs.Auth
         public string FullName { get; set; }
         public string PhoneNumber { get; set; }
         public string JobTitle { get; set; } 
-        public string? NationalId { get; set; }
         public DateTime? BirthDate { get; set; }
     }
 }

@@ -17,10 +17,15 @@ namespace Infrastructure.Data.Configurations
             builder.Property(v => v.DoctorName)
                 .IsRequired()
                 .HasMaxLength(150);
-
             builder.Property(v => v.Diagnosis)
-                .HasMaxLength(1000);
-
+                .HasMaxLength(1000)
+                .IsRequired(false);
+            
+            builder.HasOne(v => v.Patient)
+                .WithMany(p => p.Visits)
+                .HasForeignKey(v => v.PatientId)
+                .OnDelete(DeleteBehavior.Restrict);
+            
             // 1. علاقة Appointment (One-to-One)
             builder.HasOne(v => v.Appointment)
                 .WithOne(a => a.Visit)

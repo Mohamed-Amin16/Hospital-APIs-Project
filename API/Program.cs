@@ -5,12 +5,16 @@ using Application.Interfaces.Services;
 using Application.Services;
 using Domain.Entities;
 using Infrastructure.Data;
+using Infrastructure.Hubs;
 using Infrastructure.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using System.Text;
+
 
 namespace API
 {
@@ -21,6 +25,8 @@ namespace API
             var builder = WebApplication.CreateBuilder(args);
 
             builder.Services.AddControllers();
+
+            builder.Services.AddSignalR();
 
             builder.Services.AddOpenApi(options =>
             {
@@ -63,6 +69,21 @@ namespace API
 
 
 
+            // 1. زيادة حدود الـ Form Values و الـ Body للـ Kestrel (لو المشروع شغال بـ Kestrel)
+            builder.Services.Configure<KestrelServerOptions>(options =>
+            {
+                options.Limits.MaxRequestBodySize = 52428800; // 50 ميجابايت مثلاً (أو اعمله null لو عايز تخليه مفتوح)
+            });
+
+            // 2. زيادة حدود الـ Form Options للـ IIS أو Kestrel
+            builder.Services.Configure<FormOptions>(options =>
+            {
+                options.ValueCountLimit = int.MaxValue;       // السماح بعدد لا نهائي من حقول الـ Form
+                options.KeyLengthLimit = int.MaxValue;        // طول اسم المفتاح
+                options.ValueLengthLimit = int.MaxValue;      // طول قيمة الحقل
+                options.MultipartBodyLengthLimit = 52428800;  // 50 ميجابايت لحجم الـ Body بالكامل
+                options.MultipartHeadersLengthLimit = int.MaxValue;
+            });
 
             builder.Services.AddDbContext<ApplicationDbContext>(options =>
             {
@@ -112,12 +133,10 @@ namespace API
                         )
                           .AllowAnyHeader()
                           .AllowAnyMethod()
-                          .AllowCredentials();
+                          .AllowAnyHeader();
                 });
             });
-
             builder.Services.AddScoped<IAuthService, AuthService>();
-            builder.Services.AddScoped<IEmailService, EmailService>();
             builder.Services.AddScoped<IClinicServices, ClinicServices>();
             builder.Services.AddScoped<IDoctorService, DoctorService>();
             builder.Services.AddScoped<IDoctorScheduleService, DoctorScheduleService>();
@@ -130,12 +149,15 @@ namespace API
             builder.Services.AddScoped<IMedicineService, MedicineService>();
             builder.Services.AddScoped<IPrescriptionService, PrescriptionService>();
             builder.Services.AddScoped<IPharmacyInventoryService, PharmacyInventoryService>();
-            builder.Services.AddScoped<ITelegramService, TelegramService>();
+            builder.Services.AddScoped<IQueueService, QueueService>();
+            builder.Services.AddScoped<ITelegramService, TelegramServicee>();
+            builder.Services.AddScoped<IEmailSservicee, EmailSservicee>();
+            builder.Services.AddScoped<IEmailService, EmailService>();
 
             // Mapping
             builder.Services.AddAutoMapper(typeof(MappingProfile));
             builder.Services.AddScoped<IDocumentService, DocumentService>();
-
+            
             var app = builder.Build();
            
             using (var scope = app.Services.CreateScope())
@@ -165,12 +187,14 @@ namespace API
 
 
             app.UseHttpsRedirection();
+
             app.UseCors("AllowAngular");
             app.UseAuthentication();
             app.UseStaticFiles();
             app.UseAuthorization();
 
             app.MapControllers();
+            app.MapHub<QueueHub>("/hubs/queue");
 
             app.Run();
         }

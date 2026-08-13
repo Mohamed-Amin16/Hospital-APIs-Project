@@ -1,8 +1,13 @@
-﻿using Application.DTOs.Visit;
+﻿using Application.DTOs.Common;
+using Application.DTOs.LabTechnician;
+using Application.DTOs.Pharmacist;
+using Application.DTOs.Radiology;
+using Application.DTOs.Visit;
 using Application.Interfaces.Services;
 using Domain.Common;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using System;
 using System.Threading.Tasks;
 
@@ -20,15 +25,14 @@ namespace API.Controllers
         }
 
         [HttpPost]
-        [Consumes("multipart/form-data")]
         [ProducesResponseType(typeof(ApiResponse<int>), StatusCodes.Status201Created)]
         [ProducesResponseType(typeof(ApiResponse<int>), StatusCodes.Status400BadRequest)]
         [ProducesResponseType(typeof(ApiResponse<int>), StatusCodes.Status404NotFound)]
-        public async Task<IActionResult> CreateVisit([FromForm] CreateVisitDto dto)
+        public async Task<IActionResult> CreateVisit(int Id)
         {
             try
             {
-                var result = await _visitService.CreateVisitAsync(dto);
+                var result = await _visitService.CreateVisitAsync(Id);
                 return StatusCode(result.StatusCode, result);
             }
             catch (Exception ex)
@@ -37,6 +41,50 @@ namespace API.Controllers
                     message: $"An error occurred while creating the visit: {ex.Message}",
                     statusCode: 500
                 ));
+            }
+        }
+        [HttpGet("by-appointment/{appointmentId}")]
+        [ProducesResponseType(typeof(ApiResponse<int>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> GetVisitIdByAppointmentId(int appointmentId)
+        {
+            try
+            {
+                var result = await _visitService.GetVisitIdByAppointmentIdAsync(appointmentId);
+                return StatusCode(result.StatusCode, result);
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(StatusCodes.Status500InternalServerError, new ApiResponse<int>(default, $"An error occurred: {ex.Message}", 500, false));
+            }
+        }
+
+        [HttpPatch("{visitId}/diagnosis")]
+        [ProducesResponseType(typeof(ApiResponse<bool>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> UpdateVisitDiagnosis(int visitId, [FromBody] UpdateDiagnosisDto dto)
+        {
+            try
+            {
+                var result = await _visitService.UpdateVisitDiagnosisAsync(visitId, dto.Diagnosis);
+                return StatusCode(result.StatusCode, result);
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(StatusCodes.Status500InternalServerError, new ApiResponse<bool>(false, $"An error occurred: {ex.Message}", 500, false));
+            }
+        }
+        [Consumes("multipart/form-data")]
+        [HttpPatch("{visitId}/prescription-image")]
+        [ProducesResponseType(typeof(ApiResponse<bool>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> UpdateVisitPrescriptionImage(int visitId, [FromForm] UpdatePrescriptionImageDto dto)
+        {
+            try
+            {
+                var result = await _visitService.UpdateVisitPrescriptionImageAsync(visitId, dto.PrescriptionImageFile);
+                return StatusCode(result.StatusCode, result);
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(StatusCodes.Status500InternalServerError, new ApiResponse<bool>(false, $"An error occurred: {ex.Message}", 500, false));
             }
         }
 
@@ -58,31 +106,13 @@ namespace API.Controllers
                 ));
             }
         }
-        [HttpPut("{visitId}")]
-        [Consumes("multipart/form-data")]
-        [ProducesResponseType(typeof(ApiResponse<bool>), StatusCodes.Status200OK)]
-        [ProducesResponseType(typeof(ApiResponse<bool>), StatusCodes.Status404NotFound)]
-        public async Task<IActionResult> UpdateVisit(int visitId, [FromForm] UpdateVisitDto dto)
-        {
-            try
-            {
-                var result = await _visitService.UpdateVisitAsync(visitId, dto);
-                return StatusCode(result.StatusCode, result);
-            }
-            catch (Exception ex)
-            {
-                return StatusCode(StatusCodes.Status500InternalServerError, new ApiResponse<bool>(
-                    message: $"An error occurred while updating the visit diagnosis: {ex.Message}",
-                    statusCode: 500
-                ));
-            }
-        }
+
 
         // --- Radiology Endpoints ---
         [HttpPost("{visitId}/radiology")]
         [ProducesResponseType(typeof(ApiResponse<int>), StatusCodes.Status201Created)]
         [ProducesResponseType(typeof(ApiResponse<int>), StatusCodes.Status404NotFound)]
-        public async Task<IActionResult> AddRadiologyRequest(int visitId, [FromBody] CreateRadiologyRequestDto dto)
+        public async Task<IActionResult> AddRadiologyRequest(int visitId, [FromBody] Application.DTOs.Radiology.CreateRadiologyRequestDto dto)
         {
             try
             {
@@ -193,5 +223,83 @@ namespace API.Controllers
                 ));
             }
         }
+
+
+
+
+        [HttpGet("prescriptions-visits")]
+        [ProducesResponseType(typeof(ApiResponse<Pagination<PharmacistVisitResponseDto>>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> GetVisitsForPharmacist([FromQuery] PaginationParams param)
+        {
+            try
+            {
+                var result = await _visitService.GetVisitsForPharmacistAsync(param);
+                return StatusCode(result.StatusCode, result);
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(StatusCodes.Status500InternalServerError, new ApiResponse<Pagination<PharmacistVisitResponseDto>>(
+                    message: $"An error occurred: {ex.Message}",
+                    statusCode: 500
+                ));
+            }
+        }
+
+        //[HttpGet("radiology-visits")]
+        //[ProducesResponseType(typeof(ApiResponse<Pagination<RadiologistVisitResponseDto>>), StatusCodes.Status200OK)]
+        //public async Task<IActionResult> GetVisitsForRadiologist([FromQuery] PaginationParams param)
+        //{
+        //    try
+        //    {
+        //        var result = await _visitService.GetVisitsForRadiologistAsync(param);
+        //        return StatusCode(result.StatusCode, result);
+        //    }
+        //    catch (Exception ex)
+        //    {
+        //        return StatusCode(StatusCodes.Status500InternalServerError, new ApiResponse<Pagination<RadiologistVisitResponseDto>>(
+        //            message: $"An error occurred: {ex.Message}",
+        //            statusCode: 500
+        //        ));
+        //    }
+
+
+        //}
+
+
+        //[HttpGet("lab-visits")]
+        //[ProducesResponseType(typeof(ApiResponse<Pagination<LabTechVisitResponseDto>>), StatusCodes.Status200OK)]
+        //public async Task<IActionResult> GetVisitsForLabTechnician([FromQuery] PaginationParams param)
+        //{
+        //    try
+        //    {
+        //        var result = await _visitService.GetVisitsForLabTechnicianAsync(param);
+        //        return StatusCode(result.StatusCode, result);
+        //    }
+        //    catch (Exception ex)
+        //    {
+        //        return StatusCode(StatusCodes.Status500InternalServerError, new ApiResponse<Pagination<LabTechVisitResponseDto>>(
+        //            message: $"An error occurred: {ex.Message}",
+        //            statusCode: 500
+        //        ));
+        //    }
+        //}
+
+        //[HttpGet("comprehensive-search")]
+        //[ProducesResponseType(typeof(ApiResponse<Pagination<ComprehensiveVisitResponseDto>>), StatusCodes.Status200OK)]
+        //public async Task<IActionResult> GetComprehensiveVisits([FromQuery] ComprehensiveFilterParams param)
+        //{
+        //    try
+        //    {
+        //        var result = await _visitService.GetComprehensiveVisitsAsync(param);
+        //        return StatusCode(result.StatusCode, result);
+        //    }
+        //    catch (Exception ex)
+        //    {
+        //        return StatusCode(StatusCodes.Status500InternalServerError, new ApiResponse<Pagination<ComprehensiveVisitResponseDto>>(
+        //            message: $"An error occurred: {ex.Message}",
+        //            statusCode: 500
+        //        ));
+        //    }
+        //}
     }
 }

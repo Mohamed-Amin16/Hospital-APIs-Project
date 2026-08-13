@@ -12,6 +12,9 @@ namespace Application.DTOs.Radiology
         public string ScanType { get; set; } = string.Empty;
         public string NotesFromDoctor { get; set; } = string.Empty;
         public DateTime RequestedAt { get; set; }
+        public string Status { get; set; } = string.Empty;
+        public string ReportText { get; set; } = string.Empty;
+        public string ImageUrl { get; set; } = string.Empty;
     }
 
     public class SubmitRadiologyResultDto

@@ -32,8 +32,7 @@ namespace Infrastructure.Services
                 var term = filter.SearchTerm.Trim().ToLower();
 
                 query = query.Where(p => p.User.FullName.ToLower().Contains(term)
-                                      || p.User.PhoneNumber.Contains(term)
-                                      || (p.User.NationalId != null && p.User.NationalId.Contains(term)));
+                                      || p.User.PhoneNumber.Contains(term));
             }
 
             var patients = await query.ToListAsync();
@@ -85,7 +84,6 @@ namespace Infrastructure.Services
             {
                 if (!string.IsNullOrWhiteSpace(dto.FullName)) patient.User.FullName = dto.FullName.Trim();
                 if (!string.IsNullOrWhiteSpace(dto.PhoneNumber)) patient.User.PhoneNumber = dto.PhoneNumber.Trim();
-                if (!string.IsNullOrWhiteSpace(dto.NationalId)) patient.User.NationalId = dto.NationalId.Trim();
                 if (dto.BirthDate.HasValue) patient.User.BirthDate = dto.BirthDate;
 
                 if (dto.Picture != null)

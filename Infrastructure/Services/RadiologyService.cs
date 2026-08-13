@@ -1,4 +1,5 @@
-﻿using Application.DTOs.Radiology;
+﻿using Application.DTOs.Common;
+using Application.DTOs.Radiology;
 using Application.Interfaces;
 using Domain.Common;
 using Domain.Entities;
@@ -47,17 +48,21 @@ namespace Infrastructure.Services
             return new ApiResponse<RadiologyTestDto>(result, "Radiology test created successfully.", 201);
         }
 
-        public async Task<ApiResponse<IEnumerable<RadiologyTestDto>>> GetAllActiveTestsAsync(string? search = null)
+        public async Task<ApiResponse<Pagination<RadiologyTestDto>>> GetAllActiveTestsAsync(PaginationParams param, string? search = null)
         {
-            var query = _context.RadiologyTests.Where(t => t.IsActive);
+            var query = _context.RadiologyTests.Where(t => t.IsActive).AsQueryable();
 
-            if (!string.IsNullOrWhiteSpace(search))
+            if (!string.IsNullOrWhiteSpace(param.SearchTerm))
             {
-                var searchTrimmed = search.Trim();
+                var searchTrimmed = param.SearchTerm.Trim();
                 query = query.Where(t => t.Name.Contains(searchTrimmed) || t.Code.Contains(searchTrimmed));
             }
 
+            var totalCount = await query.CountAsync();
+
             var tests = await query
+                .Skip((param.PageIndex - 1) * param.PageSize)
+                .Take(param.PageSize)
                 .Select(t => new RadiologyTestDto
                 {
                     Id = t.Id,
@@ -67,11 +72,14 @@ namespace Infrastructure.Services
                     Price = t.Price,
                     Description = t.Description,
                     IsActive = t.IsActive
-                }).ToListAsync();
+                })
+                .ToListAsync();
 
-            return new ApiResponse<IEnumerable<RadiologyTestDto>>(tests, "Active radiology tests retrieved successfully.", 200);
+            var paginationData = new Pagination<RadiologyTestDto>(
+                param.PageIndex, param.PageSize, totalCount, tests);
+
+            return new ApiResponse<Pagination<RadiologyTestDto>>(paginationData, "Active radiology tests retrieved successfully.", 200);
         }
-        
         public async Task<ApiResponse<RadiologyTestDto>> GetTestByIdAsync(int id)
         {
             var test = await _context.RadiologyTests
@@ -96,7 +104,7 @@ namespace Infrastructure.Services
             return new ApiResponse<RadiologyTestDto>(test, "Radiology test details retrieved successfully.", 200);
         }
 
-        public async Task<ApiResponse<IEnumerable<PendingRadiologyRequestDto>>> GetRequestsAsync(RadiologyRequestStatus? status = null, string? search = null)
+        public async Task<ApiResponse<Pagination<PendingRadiologyRequestDto>>> GetRequestsAsync(PaginationParams param, RadiologyRequestStatus? status = null, string? search = null)
         {
             var query = _context.RadiologyRequests.AsQueryable();
 
@@ -105,14 +113,19 @@ namespace Infrastructure.Services
                 query = query.Where(r => r.Status == status.Value);
             }
 
-            if (!string.IsNullOrWhiteSpace(search))
+            if (!string.IsNullOrWhiteSpace(param.SearchTerm))
             {
-                var searchTrimmed = search.Trim();
+                var searchTrimmed = param.SearchTerm.Trim();
                 query = query.Where(r => r.Visit.PatientName.Contains(searchTrimmed)
                                       || r.Visit.DoctorName.Contains(searchTrimmed));
             }
 
+            var totalCount = await query.CountAsync();
+
             var requests = await query
+                .OrderByDescending(r => r.Visit.VisitDate) 
+                .Skip((param.PageIndex - 1) * param.PageSize)
+                .Take(param.PageSize)
                 .Select(r => new PendingRadiologyRequestDto
                 {
                     RequestId = r.Id,
@@ -122,12 +135,18 @@ namespace Infrastructure.Services
                     TestName = r.RadiologyTest.Name,
                     ScanType = r.RadiologyTest.ScanType,
                     NotesFromDoctor = r.NotesFromDoctor,
-                    RequestedAt = r.Visit.VisitDate
-                }).ToListAsync();
+                    RequestedAt = r.Visit.VisitDate,
+                    Status = r.Status.ToString(),
+                    ReportText = r.ReportText ?? string.Empty,
+                    ImageUrl = r.ImageUrl ?? string.Empty
+                })
+                .ToListAsync();
 
-            return new ApiResponse<IEnumerable<PendingRadiologyRequestDto>>(requests, "Radiology requests retrieved successfully.", 200);
+            var paginationData = new Pagination<PendingRadiologyRequestDto>(
+                param.PageIndex, param.PageSize, totalCount, requests);
+
+            return new ApiResponse<Pagination<PendingRadiologyRequestDto>>(paginationData, "Radiology requests retrieved successfully.", 200);
         }
-
         public async Task<ApiResponse<PendingRadiologyRequestDto>> GetRequestByIdAsync(int requestId)
         {
             var request = await _context.RadiologyRequests
@@ -141,7 +160,10 @@ namespace Infrastructure.Services
                     TestName = r.RadiologyTest.Name,
                     ScanType = r.RadiologyTest.ScanType,
                     NotesFromDoctor = r.NotesFromDoctor,
-                    RequestedAt = r.Visit.VisitDate
+                    RequestedAt = r.Visit.VisitDate,
+                    Status = r.Status.ToString(),
+                    ReportText = r.ReportText ?? string.Empty,
+                    ImageUrl = r.ImageUrl ?? string.Empty
                 })
                 .FirstOrDefaultAsync();
 
@@ -237,6 +259,75 @@ namespace Infrastructure.Services
             await _context.SaveChangesAsync();
 
             return new ApiResponse<bool>(true, "Radiology test deleted successfully.", 200);
+        }
+        public async Task<ApiResponse<List<PatientRadiologyRequestsDto>>> GetAllRadiologyRequestsByPatientIdAsync(int patientId)
+        {
+            var patientExists = await _context.Patients.AnyAsync(p => p.Id == patientId);
+            if (!patientExists)
+            {
+                return new ApiResponse<List<PatientRadiologyRequestsDto>>(null, "Patient not found.", 404, false);
+            }
+
+            var radiologyRequests = await _context.RadiologyRequests
+                .AsNoTracking()
+                .Include(rr => rr.RadiologyTest)
+                .Include(rr => rr.Visit)
+                .Where(rr => rr.Visit.PatientId == patientId)
+                .OrderByDescending(rr => rr.Visit.VisitDate)
+                .Select(rr => new PatientRadiologyRequestsDto
+                {
+                    RadiologyRequestId = rr.Id,
+                    TestCode = rr.RadiologyTest.Code,
+                    TestName = rr.RadiologyTest.Name,
+                    ScanType = rr.RadiologyTest.ScanType,
+                    Price = rr.RadiologyTest.Price,
+                    Status = rr.Status.ToString(),
+                    ReportText = rr.ReportText,     
+                    ImageUrl = rr.ImageUrl,         
+                    NotesFromDoctor = rr.NotesFromDoctor,
+                    VisitDate = rr.Visit.VisitDate
+                })
+                .ToListAsync();
+
+            return new ApiResponse<List<PatientRadiologyRequestsDto>>(radiologyRequests, "Patient radiology requests retrieved successfully.", 200);
+        }
+
+        public async Task<ApiResponse<PatientRadiologyRequestsDto>> GetLatestRadiologyResultByPatientIdAsync(int patientId)
+        {
+            var patientExists = await _context.Patients.AnyAsync(p => p.Id == patientId);
+            if (!patientExists)
+            {
+                return new ApiResponse<PatientRadiologyRequestsDto>(null, "Patient not found.", 404, false);
+            }
+
+            var latestRadiology = await _context.RadiologyRequests
+                .AsNoTracking()
+                .Include(rr => rr.RadiologyTest)
+                .Include(rr => rr.Visit)
+                .Where(rr => rr.Visit.PatientId == patientId)
+                .OrderByDescending(rr => rr.Visit.VisitDate) 
+                .ThenByDescending(rr => rr.Id)             
+                .Select(rr => new PatientRadiologyRequestsDto
+                {
+                    RadiologyRequestId = rr.Id,
+                    TestCode = rr.RadiologyTest.Code,
+                    TestName = rr.RadiologyTest.Name,
+                    ScanType = rr.RadiologyTest.ScanType,
+                    Price = rr.RadiologyTest.Price,
+                    Status = rr.Status.ToString(),
+                    ReportText = rr.ReportText,     
+                    ImageUrl = rr.ImageUrl,         
+                    NotesFromDoctor = rr.NotesFromDoctor,
+                    VisitDate = rr.Visit.VisitDate
+                })
+                .FirstOrDefaultAsync();
+
+            if (latestRadiology == null)
+            {
+                return new ApiResponse<PatientRadiologyRequestsDto>(null, "No radiology requests found for this patient.", 404, false);
+            }
+
+            return new ApiResponse<PatientRadiologyRequestsDto>(latestRadiology, "Latest radiology result retrieved successfully.", 200);
         }
     }
 }

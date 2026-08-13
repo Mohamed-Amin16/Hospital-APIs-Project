@@ -1,10 +1,14 @@
 ﻿using Application.DTOs.Common;
+using Application.DTOs.LabTechnician;
+using Application.DTOs.Pharmacist;
+using Application.DTOs.Radiology;
 using Application.DTOs.Visit;
 using Application.Interfaces;
 using Application.Interfaces.Services;
 using Domain.Common;
 using Domain.Entities;
 using Infrastructure.Data;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 
 namespace Application.Services
@@ -19,39 +23,33 @@ namespace Application.Services
             _context = context;
             _documentService = documentService;
         }
-        public async Task<ApiResponse<int>> CreateVisitAsync(CreateVisitDto dto)
+        public async Task<ApiResponse<int>> CreateVisitAsync(int Id)
         {
             var appointment = await _context.Appointments
                 .Include(a => a.Patient)
                 .ThenInclude(p => p.User) 
                 .Include(a => a.DoctorSchedule)
                     .ThenInclude(ds => ds.Doctor) 
-                .FirstOrDefaultAsync(a => a.Id == dto.AppointmentId);
+                .FirstOrDefaultAsync(a => a.Id == Id);
 
             if (appointment == null)
                 return new ApiResponse<int>("Appointment not found.", 404);
 
-            var existingVisit = await _context.Visits.AnyAsync(v => v.AppointmentId == dto.AppointmentId);
+            var existingVisit = await _context.Visits.AnyAsync(v => v.AppointmentId == Id);
             if (existingVisit)
                 return new ApiResponse<int>("A visit for this appointment already exists.", 400);
 
             string patientName = appointment.Patient?.User.FullName ?? "Unknown Patient";
 
             string doctorName = appointment.DoctorSchedule?.Doctor?.Name ?? "Dr. Unknown";
-            string? savedImageUrl = null;
-
-            if (dto.PrescriptionImageFile != null)
-            {
-                savedImageUrl = await _documentService.UploadAsync(dto.PrescriptionImageFile, "Prescriptions");
-            }
+            
 
             var visit = new Visit
             {
-                AppointmentId = dto.AppointmentId,
+                AppointmentId = Id,
+                PatientId = appointment.PatientId,
                 PatientName = patientName,
                 DoctorName = doctorName,
-                Diagnosis = dto.Diagnosis,
-                PrescriptionImageUrl = savedImageUrl,
                 VisitDate = DateTime.UtcNow
             };
 
@@ -63,30 +61,58 @@ namespace Application.Services
             return new ApiResponse<int>(visit.Id, "Visit created successfully from appointment.", 201);
         }
 
-        public async Task<ApiResponse<bool>> UpdateVisitAsync(int visitId, UpdateVisitDto dto)
+        public async Task<ApiResponse<int>> GetVisitIdByAppointmentIdAsync(int appointmentId)
+        {
+            var visit = await _context.Visits
+                .AsNoTracking()
+                .FirstOrDefaultAsync(v => v.AppointmentId == appointmentId);
+
+            if (visit == null)
+            {
+                return new ApiResponse<int>(default, "No visit found for this appointment ID.", 404, false);
+            }
+
+            return new ApiResponse<int>(visit.Id, "Visit ID retrieved successfully.", 200, true);
+        }
+
+        public async Task<ApiResponse<bool>> UpdateVisitDiagnosisAsync(int visitId, string diagnosis)
         {
             var visit = await _context.Visits.FindAsync(visitId);
             if (visit == null)
                 return new ApiResponse<bool>(false, "Visit not found.", 404, false);
 
-            visit.Diagnosis = dto.Diagnosis;
-
-            if (dto.PrescriptionImageFile != null)
-            {
-                if (!string.IsNullOrEmpty(visit.PrescriptionImageUrl))
-                {
-                    _documentService.DeleteFile(visit.PrescriptionImageUrl, "Prescriptions");
-                }
-
-                string savedFileName = await _documentService.UploadAsync(dto.PrescriptionImageFile, "Prescriptions");
-                visit.PrescriptionImageUrl = savedFileName;
-            }
+            visit.Diagnosis = diagnosis?.Trim() ?? string.Empty;
 
             _context.Visits.Update(visit);
             await _context.SaveChangesAsync();
 
-            return new ApiResponse<bool>(true, "Visit updated successfully.", 200);
+            return new ApiResponse<bool>(true, "Visit diagnosis updated successfully.", 200);
         }
+
+        public async Task<ApiResponse<bool>> UpdateVisitPrescriptionImageAsync(int visitId, IFormFile imageFile)
+        {
+            var visit = await _context.Visits.FindAsync(visitId);
+            if (visit == null)
+                return new ApiResponse<bool>(false, "Visit not found.", 404, false);
+
+            if (imageFile == null || imageFile.Length == 0)
+                return new ApiResponse<bool>(false, "No image file provided.", 400, false);
+
+            if (!string.IsNullOrEmpty(visit.PrescriptionImageUrl))
+            {
+                _documentService.DeleteFile(visit.PrescriptionImageUrl, "Prescriptions");
+            }
+
+            string savedFileName = await _documentService.UploadAsync(imageFile, "Prescriptions");
+            visit.PrescriptionImageUrl = savedFileName;
+
+            _context.Visits.Update(visit);
+            await _context.SaveChangesAsync();
+
+            return new ApiResponse<bool>(true, "Prescription image updated successfully.", 200);
+        }
+        
+        
         public async Task<ApiResponse<VisitDetailsDto>> GetVisitDetailsAsync(int visitId)
         {
             var visit = await _context.Visits
@@ -156,7 +182,7 @@ namespace Application.Services
         }
 
         // --- إدارة الأشعة ---
-        public async Task<ApiResponse<int>> AddRadiologyRequestAsync(int visitId, CreateRadiologyRequestDto dto)
+        public async Task<ApiResponse<int>> AddRadiologyRequestAsync(int visitId, DTOs.Radiology.CreateRadiologyRequestDto dto)
         {
             var visitExists = await _context.Visits.AnyAsync(v => v.Id == visitId);
             if (!visitExists)
@@ -280,6 +306,275 @@ namespace Application.Services
 
             
             return new ApiResponse<bool>(true, "Prescription deleted successfully.", 200);
+        }
+
+        public async Task<ApiResponse<Pagination<PharmacistVisitResponseDto>>> GetVisitsForPharmacistAsync(PaginationParams param)
+        {
+            var query = _context.Visits
+                .Include(v => v.Prescription)
+                    .ThenInclude(p => p.PrescriptionItems)
+                        .ThenInclude(pi => pi.Medicine)
+                .Where(v => v.Prescription != null || !string.IsNullOrEmpty(v.PrescriptionImageUrl))
+                .AsNoTracking();
+
+            if (!string.IsNullOrEmpty(param.SearchTerm))
+            {
+                var term = param.SearchTerm.Trim().ToLower();
+                query = query.Where(v => v.PatientName.ToLower().Contains(term) ||
+                                         v.DoctorName.ToLower().Contains(term));
+            }
+
+            var totalCount = await query.CountAsync();
+
+            var visits = await query
+                .OrderByDescending(v => v.VisitDate)
+                .Skip((param.PageIndex - 1) * param.PageSize)
+                .Take(param.PageSize)
+                .ToListAsync();
+
+            var data = visits.Select(v => new PharmacistVisitResponseDto
+            {
+                VisitId = v.Id,
+                VisitDate = v.VisitDate,
+                PatientName = v.PatientName,
+                DoctorName = v.DoctorName,
+                PrescriptionImageUrl = v.PrescriptionImageUrl,
+                Prescription = v.Prescription != null ? new PrescriptionDetailsForPharmacistDto
+                {
+                    Id = v.Prescription.Id,
+                    Date = v.Prescription.Date,
+                    Notes = v.Prescription.Notes,
+                    Items = v.Prescription.PrescriptionItems.Select(pi => new PharmacistPrescriptionItemDto
+                    {
+                        Id = pi.Id,
+                        MedicineName = pi.Medicine?.Name ?? string.Empty,
+                        Dosage = pi.Dosage.ToString(),
+                        Frequency = pi.Frequency.ToString(),
+                        Duration = pi.Duration.ToString(),
+                        Instruction = pi.Instruction.ToString(),
+                        Quantity = pi.Quantity
+                    }).ToList()
+                } : null
+            }).ToList();
+
+            var paginationData = new Pagination<PharmacistVisitResponseDto>(
+                param.PageIndex, param.PageSize, totalCount, data);
+
+            return new ApiResponse<Pagination<PharmacistVisitResponseDto>>(paginationData, "Prescriptions for pharmacist retrieved successfully.", 200);
+        }
+
+        public async Task<ApiResponse<Pagination<RadiologistVisitResponseDto>>> GetVisitsForRadiologistAsync(PaginationParams param)
+        {
+            // بنفلتر الزيارات اللي فيها طلبات أشعة فقط
+            var query = _context.Visits
+                .Include(v => v.RadiologyRequests)
+                    .ThenInclude(r => r.RadiologyTest)
+                .Where(v => v.RadiologyRequests.Any())
+                .AsNoTracking();
+
+            if (!string.IsNullOrEmpty(param.SearchTerm))
+            {
+                var term = param.SearchTerm.Trim().ToLower();
+                query = query.Where(v => v.PatientName.ToLower().Contains(term) ||
+                                         v.DoctorName.ToLower().Contains(term));
+            }
+
+            var totalCount = await query.CountAsync();
+
+            var visits = await query
+                .OrderByDescending(v => v.VisitDate)
+                .Skip((param.PageIndex - 1) * param.PageSize)
+                .Take(param.PageSize)
+                .ToListAsync();
+
+            var data = visits.Select(v => new RadiologistVisitResponseDto
+            {
+                VisitId = v.Id,
+                VisitDate = v.VisitDate,
+                PatientName = v.PatientName,
+                DoctorName = v.DoctorName,
+                RadiologyRequests = v.RadiologyRequests.Select(r => new RadiologistRequestItemDto
+                {
+                    RequestId = r.Id,
+                    TestName = r.RadiologyTest?.Name ?? string.Empty,
+                    ScanType = r.RadiologyTest?.ScanType ?? string.Empty,
+                    NotesFromDoctor = r.NotesFromDoctor,
+                    Status = r.Status.ToString(),
+                    ReportText = r.ReportText,
+                    ImageUrl = r.ImageUrl
+                }).ToList()
+            }).ToList();
+
+            var paginationData = new Pagination<RadiologistVisitResponseDto>(
+                param.PageIndex, param.PageSize, totalCount, data);
+
+            return new ApiResponse<Pagination<RadiologistVisitResponseDto>>(paginationData, "Radiology requests retrieved successfully.", 200);
+        }
+        public async Task<ApiResponse<Pagination<LabTechVisitResponseDto>>> GetVisitsForLabTechnicianAsync(PaginationParams param)
+        {
+            // بنفلتر الزيارات اللي فيها طلبات تحاليل فقط
+            var query = _context.Visits
+                .Include(v => v.LabRequests)
+                    .ThenInclude(l => l.LabTest)
+                .Where(v => v.LabRequests.Any())
+                .AsNoTracking();
+
+            if (!string.IsNullOrEmpty(param.SearchTerm))
+            {
+                var term = param.SearchTerm.Trim().ToLower();
+                query = query.Where(v => v.PatientName.ToLower().Contains(term) ||
+                                         v.DoctorName.ToLower().Contains(term));
+            }
+
+            var totalCount = await query.CountAsync();
+
+            var visits = await query
+                .OrderByDescending(v => v.VisitDate)
+                .Skip((param.PageIndex - 1) * param.PageSize)
+                .Take(param.PageSize)
+                .ToListAsync();
+
+            var data = visits.Select(v => new LabTechVisitResponseDto
+            {
+                VisitId = v.Id,
+                VisitDate = v.VisitDate,
+                PatientName = v.PatientName,
+                DoctorName = v.DoctorName,
+                LabRequests = v.LabRequests.Select(l => new LabTechRequestItemDto
+                {
+                    RequestId = l.Id,
+                    TestName = l.LabTest?.Name ?? string.Empty,
+                    SampleType = l.LabTest?.SampleType ?? string.Empty,
+                    NotesFromDoctor = l.NotesFromDoctor,
+                    Status = l.Status.ToString(),
+                    ResultText = l.ResultText,
+                    AttachmentUrl = l.AttachmentUrl
+                }).ToList()
+            }).ToList();
+
+            var paginationData = new Pagination<LabTechVisitResponseDto>(
+                param.PageIndex, param.PageSize, totalCount, data);
+
+            return new ApiResponse<Pagination<LabTechVisitResponseDto>>(paginationData, "Lab requests retrieved successfully.", 200);
+        }
+
+        public async Task<ApiResponse<Pagination<ComprehensiveVisitResponseDto>>> GetComprehensiveVisitsAsync(ComprehensiveFilterParams param)
+        {
+            var query = _context.Visits
+                .Include(v => v.Prescription)
+                    .ThenInclude(p => p.PrescriptionItems)
+                        .ThenInclude(pi => pi.Medicine)
+                .Include(v => v.RadiologyRequests)
+                    .ThenInclude(r => r.RadiologyTest)
+                .Include(v => v.LabRequests)
+                    .ThenInclude(l => l.LabTest)
+                .AsNoTracking();
+
+            // 1. الفلترة بالبحث النصي (اسم المريض أو اسم الدكتور أو التشخيص)
+            if (!string.IsNullOrEmpty(param.SearchTerm))
+            {
+                var term = param.SearchTerm.Trim().ToLower();
+                query = query.Where(v => v.PatientName.ToLower().Contains(term) ||
+                                         v.DoctorName.ToLower().Contains(term) ||
+                                         v.Diagnosis.ToLower().Contains(term));
+            }
+
+            // 2. الفلترة بنطاق التاريخ (من تاريخ ... إلى تاريخ ...)
+            if (param.FromDate.HasValue)
+            {
+                query = query.Where(v => v.VisitDate >= param.FromDate.Value);
+            }
+            if (param.ToDate.HasValue)
+            {
+                query = query.Where(v => v.VisitDate <= param.ToDate.Value);
+            }
+
+            // 3. فلاتر الأقسام (تحديد هل الزيارة لازم يكون فيها روشتة، أشعة، أو تحاليل)
+            if (param.HasPrescription.HasValue)
+            {
+                if (param.HasPrescription.Value)
+                    query = query.Where(v => v.Prescription != null || !string.IsNullOrEmpty(v.PrescriptionImageUrl));
+                else
+                    query = query.Where(v => v.Prescription == null && string.IsNullOrEmpty(v.PrescriptionImageUrl));
+            }
+
+            if (param.HasRadiology.HasValue)
+            {
+                if (param.HasRadiology.Value)
+                    query = query.Where(v => v.RadiologyRequests.Any());
+                else
+                    query = query.Where(v => !v.RadiologyRequests.Any());
+            }
+
+            if (param.HasLab.HasValue)
+            {
+                if (param.HasLab.Value)
+                    query = query.Where(v => v.LabRequests.Any());
+                else
+                    query = query.Where(v => !v.LabRequests.Any());
+            }
+
+            var totalCount = await query.CountAsync();
+
+            var visits = await query
+                .OrderByDescending(v => v.VisitDate)
+                .Skip((param.PageIndex - 1) * param.PageSize)
+                .Take(param.PageSize)
+                .ToListAsync();
+
+            // Mapping إلى الـ DTO الشامل
+            var data = visits.Select(v => new ComprehensiveVisitResponseDto
+            {
+                VisitId = v.Id,
+                AppointmentId = v.AppointmentId,
+                VisitDate = v.VisitDate,
+                PatientName = v.PatientName,
+                DoctorName = v.DoctorName,
+                Diagnosis = v.Diagnosis,
+                PrescriptionImageUrl = v.PrescriptionImageUrl,
+                Prescription = v.Prescription != null ? new ComprehensivePrescriptionDto
+                {
+                    Id = v.Prescription.Id,
+                    Date = v.Prescription.Date,
+                    Notes = v.Prescription.Notes,
+                    TotalAmount = v.Prescription.PrescriptionItems.Sum(pi => (pi.Medicine?.PharmacyInventory?.UnitPrice ?? 0) * pi.Quantity),
+                    Items = v.Prescription.PrescriptionItems.Select(pi => new ComprehensivePrescriptionItemDto
+                    {
+                        Id = pi.Id,
+                        MedicineName = pi.Medicine?.Name ?? string.Empty,
+                        Dosage = pi.Dosage.ToString(),
+                        Frequency = pi.Frequency.ToString(),
+                        Duration = pi.Duration.ToString(),
+                        Instruction = pi.Instruction.ToString(),
+                        Quantity = pi.Quantity
+                    }).ToList()
+                } : null,
+                RadiologyRequests = v.RadiologyRequests.Select(r => new ComprehensiveRadiologyDto
+                {
+                    RequestId = r.Id,
+                    TestName = r.RadiologyTest?.Name ?? string.Empty,
+                    ScanType = r.RadiologyTest?.ScanType ?? string.Empty,
+                    NotesFromDoctor = r.NotesFromDoctor,
+                    Status = r.Status.ToString(),
+                    ReportText = r.ReportText,
+                    ImageUrl = r.ImageUrl
+                }).ToList(),
+                LabRequests = v.LabRequests.Select(l => new ComprehensiveLabDto
+                {
+                    RequestId = l.Id,
+                    TestName = l.LabTest?.Name ?? string.Empty,
+                    SampleType = l.LabTest?.SampleType ?? string.Empty,
+                    NotesFromDoctor = l.NotesFromDoctor,
+                    Status = l.Status.ToString(),
+                    ResultText = l.ResultText,
+                    AttachmentUrl = l.AttachmentUrl
+                }).ToList()
+            }).ToList();
+
+            var paginationData = new Pagination<ComprehensiveVisitResponseDto>(
+                param.PageIndex, param.PageSize, totalCount, data);
+
+            return new ApiResponse<Pagination<ComprehensiveVisitResponseDto>>(paginationData, "Comprehensive visits retrieved successfully.", 200);
         }
     }
 }

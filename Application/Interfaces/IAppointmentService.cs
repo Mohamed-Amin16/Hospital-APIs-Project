@@ -13,5 +13,6 @@ namespace Application.Interfaces
         //Task<ApiResponse<IEnumerable<AppointmentDto>>> GetAllAsync(AppointmentSpecParams specParams);
         Task<ApiResponse<Pagination<AppointmentDto>>> GetAllAsync(AppointmentSpecParams specParams);
         Task<ApiResponse<bool>> DeleteAppointmentAsync(int appointmentId);
+        Task<ApiResponse<LatestAppointmentDetailsDto>> GetLatestAppointmentByPatientIdAsync(int patientId);
     }
 }

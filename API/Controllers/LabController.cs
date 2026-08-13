@@ -1,4 +1,5 @@
-﻿using Application.DTOs.Lab;
+﻿using Application.DTOs.Common;
+using Application.DTOs.Lab;
 using Application.Interfaces;
 using Domain.Common;
 using Domain.Enums;
@@ -27,11 +28,20 @@ namespace WebApi.Controllers
         }
 
         [HttpGet("tests")]
-        [ProducesResponseType(typeof(ApiResponse<IEnumerable<LabTestDto>>), StatusCodes.Status200OK)]
-        public async Task<IActionResult> GetAllActiveTests([FromQuery] string? search)
+        [ProducesResponseType(typeof(ApiResponse<Pagination<LabTestDto>>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> GetActiveLabTests(
+    [FromQuery] PaginationParams param,
+    [FromQuery] string? search)
         {
-            var response = await _labService.GetAllActiveTestsAsync(search);
-            return StatusCode(response.StatusCode, response);
+            try
+            {
+                var result = await _labService.GetAllActiveTestsAsync(param);
+                return StatusCode(result.StatusCode, result);
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new ApiResponse<object>($"An error occurred: {ex.Message}", 500, false));
+            }
         }
 
         [HttpGet("tests/{id:int}")]
@@ -71,11 +81,20 @@ namespace WebApi.Controllers
         //}
 
         [HttpGet("requests")]
-        [ProducesResponseType(typeof(ApiResponse<IEnumerable<PendingLabRequestDto>>), StatusCodes.Status200OK)]
-        public async Task<IActionResult> GetRequests([FromQuery] LabRequestStatus? status, [FromQuery] string? search)
+        [ProducesResponseType(typeof(ApiResponse<Pagination<PendingLabRequestDto>>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> GetLabRequests(
+    [FromQuery] PaginationParams param,
+    [FromQuery] LabRequestStatus? status)
         {
-            var response = await _labService.GetRequestsAsync(status, search);
-            return StatusCode(response.StatusCode, response);
+            try
+            {
+                var result = await _labService.GetRequestsAsync(param, status);
+                return StatusCode(result.StatusCode, result);
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new ApiResponse<object>($"An error occurred: {ex.Message}", 500, false));
+            }
         }
 
         [HttpGet("requests/{requestId:int}")]
@@ -96,5 +115,43 @@ namespace WebApi.Controllers
             var response = await _labService.SubmitResultAsync(requestId, dto);
             return StatusCode(response.StatusCode, response);
         }
+        [HttpGet("patient/{patientId}")]
+        [ProducesResponseType(typeof(ApiResponse<List<PatientLabRequestsDto>>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ApiResponse<List<PatientLabRequestsDto>>), StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> GetAllLabRequestsByPatientId(int patientId)
+        {
+            try
+            {
+                var result = await _labService.GetAllLabRequestsByPatientIdAsync(patientId);
+                return StatusCode(result.StatusCode, result);
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(StatusCodes.Status500InternalServerError, new ApiResponse<List<PatientLabRequestsDto>>(
+                    message: $"An error occurred while retrieving lab requests: {ex.Message}",
+                    statusCode: 500
+                ));
+            }
+        }
+
+        [HttpGet("patient/{patientId}/latest")]
+        [ProducesResponseType(typeof(ApiResponse<PatientLabRequestsDto>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ApiResponse<PatientLabRequestsDto>), StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> GetLatestLabResultByPatientId(int patientId)
+        {
+            try
+            {
+                var result = await _labService.GetLatestLabResultByPatientIdAsync(patientId);
+                return StatusCode(result.StatusCode, result);
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(StatusCodes.Status500InternalServerError, new ApiResponse<PatientLabRequestsDto>(
+                    message: $"An error occurred while retrieving the latest lab result: {ex.Message}",
+                    statusCode: 500
+                ));
+            }
+        }
     }
 }
+

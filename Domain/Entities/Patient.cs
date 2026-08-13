@@ -17,6 +17,8 @@ namespace Domain.Entities
         public string? Notes { get; set; }
 
         public User User { get; set; }
+
+        public ICollection<Visit> Visits { get; set; } = new List<Visit>();
         public ICollection<Appointment> Appointments { get; set; } = new List<Appointment>();
 
     }

@@ -25,6 +25,5 @@ namespace Application.DTOs
 
         public DateTime? BirthDate { get; set; }
 
-        public string? NationalId { get; set; }
     }
 }

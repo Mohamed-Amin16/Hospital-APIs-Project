@@ -18,7 +18,8 @@ namespace Domain.Entities
         public TimeSpan ExpectedStartTime { get; set; }
         public TimeSpan? ActualStartTime { get; set; }
         public int QueueNumber { get; set; }
-
+        public int QueuePosition { get; set; }
+        public int DelayCount { get; set; } = 0; // بيحسب كم مرة المريض ده اتأجل
         public AppointmentStatus Status { get; set; } = AppointmentStatus.Confirmed;
         public string? PatientNotes { get; set; }
         public DateTime CreatedAt { get; set; } = DateTime.Now;

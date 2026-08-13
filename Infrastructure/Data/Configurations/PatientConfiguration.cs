@@ -19,6 +19,7 @@ namespace Infrastructure.Data.Configurations
                    .HasMaxLength(10)
                    .IsRequired(false);
 
+
             builder.Property(p => p.ChronicDiseases)
                    .HasColumnType("nvarchar(max)")
                    .IsRequired(false);

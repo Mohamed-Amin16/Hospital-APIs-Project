@@ -24,7 +24,6 @@ namespace API.Mapping
             CreateMap<Doctor, DoctorDto>()
                      .ForMember(dest => dest.Email, opt => opt.MapFrom(src => src.User.Email))
                      .ForMember(dest => dest.PhoneNumber, opt => opt.MapFrom(src => src.User.PhoneNumber))
-                     .ForMember(dest => dest.NationalId, opt => opt.MapFrom(src => src.User.NationalId))
                      .ForMember(dest => dest.Picture, opt => opt.MapFrom(src => src.User.Picture))
                      .ForMember(dest => dest.ClinicName, opt => opt.MapFrom(src => src.Clinic.Name));
 
@@ -57,7 +56,6 @@ namespace API.Mapping
         .ForMember(dest => dest.FullName, opt => opt.MapFrom(src => src.User != null ? src.User.FullName : string.Empty))
         .ForMember(dest => dest.Email, opt => opt.MapFrom(src => src.User != null ? src.User.Email : null))
         .ForMember(dest => dest.PhoneNumber, opt => opt.MapFrom(src => src.User != null ? src.User.PhoneNumber : null))
-        .ForMember(dest => dest.NationalId, opt => opt.MapFrom(src => src.User != null ? src.User.NationalId : null))
         .ForMember(dest => dest.BirthDate, opt => opt.MapFrom(src => src.User != null ? src.User.BirthDate : null))
         .ForMember(dest => dest.Picture, opt => opt.MapFrom(src => src.User != null ? src.User.Picture : null));
 

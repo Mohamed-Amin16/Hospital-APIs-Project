@@ -1,4 +1,6 @@
-﻿using Application.DTOs.Lab;
+﻿using Application.DTOs.Common;
+using Application.DTOs.Lab;
+using Application.DTOs.LabTechnician;
 using Application.Interfaces;
 using Domain.Common;
 using Domain.Entities;
@@ -48,17 +50,24 @@ namespace Infrastructure.Services
             return new ApiResponse<LabTestDto>(result, "Lab test created successfully.", 201);
         }
 
-        public async Task<ApiResponse<IEnumerable<LabTestDto>>> GetAllActiveTestsAsync(string? search = null)
+        public async Task<ApiResponse<Pagination<LabTestDto>>> GetAllActiveTestsAsync(PaginationParams param, string? search = null)
         {
-            var query = _context.LabTest.Where(t => t.IsActive);
+            var query = _context.LabTest.Where(t => t.IsActive).AsQueryable();
 
-            if (!string.IsNullOrWhiteSpace(search))
+            if (!string.IsNullOrWhiteSpace(param.SearchTerm))
             {
-                var searchTrimmed = search.Trim();
+                var searchTrimmed = param.SearchTerm.Trim();
                 query = query.Where(t => t.Name.Contains(searchTrimmed) || t.Code.Contains(searchTrimmed));
             }
 
+            // 1. حساب العدد الإجمالي لاختبارات المعمل النشطة المطابقة للبحث
+            var totalCount = await query.CountAsync();
+
+            // 2. تطبيق الترتيب، الـ Skip، والـ Take ثم الـ Select
             var tests = await query
+                .OrderBy(t => t.Name) // ترتيب أبجدي أو حسب رغبتك
+                .Skip((param.PageIndex - 1) * param.PageSize)
+                .Take(param.PageSize)
                 .Select(t => new LabTestDto
                 {
                     Id = t.Id,
@@ -68,11 +77,15 @@ namespace Infrastructure.Services
                     Price = t.Price,
                     Description = t.Description,
                     IsActive = t.IsActive
-                }).ToListAsync();
+                })
+                .ToListAsync();
 
-            return new ApiResponse<IEnumerable<LabTestDto>>(tests, "Active lab tests retrieved successfully.", 200);
+            // 3. تغليف النتائج في كلاس الـ Pagination
+            var paginationData = new Pagination<LabTestDto>(
+                param.PageIndex, param.PageSize, totalCount, tests);
+
+            return new ApiResponse<Pagination<LabTestDto>>(paginationData, "Active lab tests retrieved successfully.", 200);
         }
-
         public async Task<ApiResponse<LabTestDto>> GetTestByIdAsync(int id)
         {
             var test = await _context.LabTest
@@ -181,7 +194,7 @@ namespace Infrastructure.Services
             return new ApiResponse<bool>(true, "Lab request created successfully.", 201);
         }
 
-        public async Task<ApiResponse<IEnumerable<PendingLabRequestDto>>> GetRequestsAsync(LabRequestStatus? status, string? search = null)
+        public async Task<ApiResponse<Pagination<PendingLabRequestDto>>> GetRequestsAsync(PaginationParams param, LabRequestStatus? status = null, string? search = null)
         {
             var query = _context.LabRequest.AsQueryable();
 
@@ -190,14 +203,21 @@ namespace Infrastructure.Services
                 query = query.Where(r => r.Status == status.Value);
             }
 
-            if (!string.IsNullOrWhiteSpace(search))
+            if (!string.IsNullOrWhiteSpace(param.SearchTerm))
             {
-                var searchTrimmed = search.Trim();
+                var searchTrimmed = param.SearchTerm.Trim();
                 query = query.Where(r => r.Visit.PatientName.Contains(searchTrimmed)
                                       || r.Visit.DoctorName.Contains(searchTrimmed));
             }
 
+            // 1. حساب العدد الإجمالي للطلبات المطابقة قبل الباجنيشن
+            var totalCount = await query.CountAsync();
+
+            // 2. تطبيق الترتيب، الـ Skip، والـ Take ثم الـ Select
             var requests = await query
+                .OrderByDescending(r => r.Visit.VisitDate)
+                .Skip((param.PageIndex - 1) * param.PageSize)
+                .Take(param.PageSize)
                 .Select(r => new PendingLabRequestDto
                 {
                     RequestId = r.Id,
@@ -208,12 +228,18 @@ namespace Infrastructure.Services
                     SampleType = r.LabTest.SampleType,
                     NotesFromDoctor = r.NotesFromDoctor,
                     Status = r.Status.ToString(),
-                    RequestedAt = r.Visit.VisitDate
-                }).ToListAsync();
+                    RequestedAt = r.Visit.VisitDate,
+                    ResultText = r.ResultText ?? string.Empty,
+                    AttachmentUrl = r.AttachmentUrl ?? string.Empty
+                })
+                .ToListAsync();
 
-            return new ApiResponse<IEnumerable<PendingLabRequestDto>>(requests, "Lab requests retrieved successfully.", 200);
+            // 3. تغليف النتائج داخل كلاس الـ Pagination
+            var paginationData = new Pagination<PendingLabRequestDto>(
+                param.PageIndex, param.PageSize, totalCount, requests);
+
+            return new ApiResponse<Pagination<PendingLabRequestDto>>(paginationData, "Lab requests retrieved successfully.", 200);
         }
-
         public async Task<ApiResponse<PendingLabRequestDto>> GetRequestByIdAsync(int requestId)
         {
             var request = await _context.LabRequest
@@ -228,7 +254,9 @@ namespace Infrastructure.Services
                     SampleType = r.LabTest.SampleType,
                     NotesFromDoctor = r.NotesFromDoctor,
                     Status = r.Status.ToString(),
-                    RequestedAt = r.Visit.VisitDate
+                    RequestedAt = r.Visit.VisitDate,
+                    ResultText = r.ResultText ?? string.Empty,
+                    AttachmentUrl = r.AttachmentUrl ?? string.Empty
                 })
                 .FirstOrDefaultAsync();
 
@@ -268,6 +296,76 @@ namespace Infrastructure.Services
             await _context.SaveChangesAsync();
 
             return new ApiResponse<bool>(true, "Lab result submitted successfully.", 200);
+        }
+
+        public async Task<ApiResponse<List<PatientLabRequestsDto>>> GetAllLabRequestsByPatientIdAsync(int patientId)
+        {
+            var patientExists = await _context.Patients.AnyAsync(p => p.Id == patientId);
+            if (!patientExists)
+            {
+                return new ApiResponse<List<PatientLabRequestsDto>>(null, "Patient not found.", 404, false);
+            }
+
+            var labRequests = await _context.LabRequest
+                .AsNoTracking()
+                .Include(lr => lr.LabTest)
+                .Include(lr => lr.Visit)
+                .Where(lr => lr.Visit.PatientId == patientId)
+                .OrderByDescending(lr => lr.Visit.VisitDate)
+                .Select(lr => new PatientLabRequestsDto
+                {
+                    LabRequestId = lr.Id,
+                    TestCode = lr.LabTest.Code,
+                    TestName = lr.LabTest.Name,
+                    SampleType = lr.LabTest.SampleType,
+                    Price = lr.LabTest.Price,
+                    Status = lr.Status.ToString(),
+                    ResultText = lr.ResultText,       
+                    AttachmentUrl = lr.AttachmentUrl, 
+                    NotesFromDoctor = lr.NotesFromDoctor,
+                    VisitDate = lr.Visit.VisitDate
+                })
+                .ToListAsync();
+
+            return new ApiResponse<List<PatientLabRequestsDto>>(labRequests, "Patient lab requests retrieved successfully.", 200);
+        }
+       
+        public async Task<ApiResponse<PatientLabRequestsDto>> GetLatestLabResultByPatientIdAsync(int patientId)
+        {
+            var patientExists = await _context.Patients.AnyAsync(p => p.Id == patientId);
+            if (!patientExists)
+            {
+                return new ApiResponse<PatientLabRequestsDto>(null, "Patient not found.", 404, false);
+            }
+
+            var latestLab = await _context.LabRequest
+                .AsNoTracking()
+                .Include(lr => lr.LabTest)
+                .Include(lr => lr.Visit)
+                .Where(lr => lr.Visit.PatientId == patientId)
+                .OrderByDescending(lr => lr.Visit.VisitDate) 
+                .ThenByDescending(lr => lr.Id)        
+                .Select(lr => new PatientLabRequestsDto
+                {
+                    LabRequestId = lr.Id,
+                    TestCode = lr.LabTest.Code,
+                    TestName = lr.LabTest.Name,
+                    SampleType = lr.LabTest.SampleType,
+                    Price = lr.LabTest.Price,
+                    Status = lr.Status.ToString(),
+                    ResultText = lr.ResultText,       
+                    AttachmentUrl = lr.AttachmentUrl, 
+                    NotesFromDoctor = lr.NotesFromDoctor,
+                    VisitDate = lr.Visit.VisitDate
+                })
+                .FirstOrDefaultAsync();
+
+            if (latestLab == null)
+            {
+                return new ApiResponse<PatientLabRequestsDto>(null, "No lab requests found for this patient.", 404, false);
+            }
+
+            return new ApiResponse<PatientLabRequestsDto>(latestLab, "Latest lab result retrieved successfully.", 200);
         }
     }
 }

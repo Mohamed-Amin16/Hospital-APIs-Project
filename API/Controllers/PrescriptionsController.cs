@@ -19,6 +19,43 @@ namespace API.Controllers
         {
             _prescriptionService = prescriptionService;
         }
+        [HttpGet("patient/{patientId}")]
+        [ProducesResponseType(typeof(ApiResponse<List<PatientPrescriptionDetailsDto>>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ApiResponse<List<PatientPrescriptionDetailsDto>>), StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> GetAllPrescriptionsByPatientId(int patientId)
+        {
+            try
+            {
+                var result = await _prescriptionService.GetAllPrescriptionsByPatientIdAsync(patientId);
+                return StatusCode(result.StatusCode, result);
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(StatusCodes.Status500InternalServerError, new ApiResponse<List<PatientPrescriptionDetailsDto>>(
+                    message: $"An error occurred while retrieving prescriptions: {ex.Message}",
+                    statusCode: 500
+                ));
+            }
+        }
+
+        [HttpGet("patient/{patientId}/latest")]
+        [ProducesResponseType(typeof(ApiResponse<PatientPrescriptionDetailsDto>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ApiResponse<PatientPrescriptionDetailsDto>), StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> GetLatestPrescriptionByPatientId(int patientId)
+        {
+            try
+            {
+                var result = await _prescriptionService.GetLatestPrescriptionByPatientIdAsync(patientId);
+                return StatusCode(result.StatusCode, result);
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(StatusCodes.Status500InternalServerError, new ApiResponse<PatientPrescriptionDetailsDto>(
+                    message: $"An error occurred while retrieving the latest prescription: {ex.Message}",
+                    statusCode: 500
+                ));
+            }
+        }
 
         [HttpGet]
         [ProducesResponseType(typeof(ApiResponse<Pagination<PrescriptionResponseDto>>), StatusCodes.Status200OK)]
@@ -56,5 +93,6 @@ namespace API.Controllers
                 ));
             }
         }
+
     }
 }

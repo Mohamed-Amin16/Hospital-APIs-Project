@@ -1,6 +1,7 @@
 
 using Application.DTOs;
 using Application.DTOs.Auth;
+using Application.DTOs.Contact;
 using Application.Interfaces;
 using Domain.Common;
 using Domain.Entities;
@@ -20,13 +21,13 @@ namespace Application.Auth
     {
         private readonly UserManager<User> _userManager;
         private readonly IConfiguration _configuration;
-        private readonly IEmailService _emailService;
+        private readonly IEmailSservicee _emailService;
         private readonly RoleManager<IdentityRole> _roleManager;
         private readonly ApplicationDbContext _context;
         public AuthService(UserManager<User> userManager, IConfiguration configuration,
 
-            RoleManager<IdentityRole> roleManager, IEmailService emailService
-            ,ApplicationDbContext context)
+            RoleManager<IdentityRole> roleManager, IEmailSservicee emailService
+            , ApplicationDbContext context)
         {
             _userManager = userManager;
             _configuration = configuration;
@@ -40,14 +41,55 @@ namespace Application.Auth
             var existingEmail = await _userManager.FindByEmailAsync(dto.Email);
             if (existingEmail != null)
             {
+                if (!existingEmail.EmailConfirmed)
+                {
+                    if (!string.IsNullOrEmpty(dto.PhoneNumber))
+                    {
+                        var phoneOwner = await _userManager.Users
+                            .FirstOrDefaultAsync(u => u.PhoneNumber == dto.PhoneNumber);
+
+                        if (phoneOwner != null && phoneOwner.Id != existingEmail.Id)
+                        {
+                            return new AuthResponseDto
+                            {
+                                IsSuccess = false,
+                                StatusCode = 400,
+                                Message = "This phone number is already registered by another user"
+                            };
+                        }
+                    }
+
+                    existingEmail.FullName = dto.FullName;
+                    existingEmail.PhoneNumber = dto.PhoneNumber;
+                    existingEmail.BirthDate = dto.BirthDate;
+
+                    var newCode = new Random().Next(100000, 999999).ToString();
+                    existingEmail.VerificationCode = newCode;
+                    existingEmail.CodeExpiresAt = DateTime.UtcNow.AddMinutes(10);
+
+                    await _userManager.UpdateAsync(existingEmail);
+
+                    var resendSubject = "رمز التحقق الجديد لحسابك";
+                    var resendHtml = $@"<div style='font-family: Arial, sans-serif; padding: 20px; border: 1px solid #e0e0e0; border-radius: 8px; max-width: 500px; margin: auto;'>    <h2 style='color: #2c3e50; text-align: center;'>مرحباً بك في نظام المستشفى</h2>    <p style='font-size: 16px; color: #555;'>كود التحقق الجديد الخاص بك هو:</p>    <div style='text-align: center; margin: 20px 0;'>        <span style='font-size: 24px; font-weight: bold; color: #2c3e50; background: #f1f1f1; padding: 12px 24px; border-radius: 6px; display: inline-block; letter-spacing: 4px;'>{newCode}</span>    </div>    <p style='font-size: 14px; color: #888; text-align: center;'>هذا الكود صالح لمدة 10 دقائق فقط.</p></div>";
+
+                    await _emailService.SendEmailAsync(dto.Email, resendSubject, resendHtml);
+
+                    return new AuthResponseDto
+                    {
+                        IsSuccess = true,
+                        StatusCode = 200,
+                        Message = "تم تحديث بياناتك وإرسال كود تحقق جديد إلى بريدك."
+                    };
+                }
+
                 return new AuthResponseDto
                 {
                     IsSuccess = false,
                     StatusCode = 400,
-                    Message = "This email is already registered"
+                    Message = "This email is already registered and verified"
                 };
             }
-
+            
             if (!string.IsNullOrEmpty(dto.PhoneNumber))
             {
                 var existingPhone = await _userManager.Users
@@ -64,6 +106,9 @@ namespace Application.Auth
                 }
             }
 
+            var random = new Random();
+            var verificationCode = random.Next(100000, 999999).ToString();
+
             var user = new User
             {
                 UserName = dto.Email,
@@ -71,8 +116,9 @@ namespace Application.Auth
                 FullName = dto.FullName,
                 PhoneNumber = dto.PhoneNumber,
                 BirthDate = dto.BirthDate,
-                NationalId = dto.NationalId,
-                EmailConfirmed = true
+                EmailConfirmed = false, 
+                VerificationCode = verificationCode,
+                CodeExpiresAt = DateTime.UtcNow.AddMinutes(10)
             };
 
             var result = await _userManager.CreateAsync(user, dto.Password);
@@ -88,30 +134,59 @@ namespace Application.Auth
                 };
             }
 
-            user.Patient = new Patient
-            {
-                UserId = user.Id
-            };
-            await _userManager.UpdateAsync(user);
+            var subject = "رمز التحقق لحسابك في المستشفى";
+            var htmlMessage = $@"<div style='font-family: Arial, sans-serif; padding: 20px; border: 1px solid #e0e0e0; border-radius: 8px; max-width: 500px; margin: auto;'>    <h2 style='color: #2c3e50; text-align: center;'>مرحباً بك في نظام المستشفى</h2>    <p style='font-size: 16px; color: #555;'>كود التحقق الخاص بك هو:</p>    <div style='text-align: center; margin: 20px 0;'>        <span style='font-size: 24px; font-weight: bold; color: #2c3e50; background: #f1f1f1; padding: 12px 24px; border-radius: 6px; display: inline-block; letter-spacing: 4px;'>{verificationCode}</span>    </div>    <p style='font-size: 14px; color: #888; text-align: center;'>هذا الكود صالح لمدة 10 دقائق فقط. يرجى عدم مشاركته مع أحد.</p></div>";
 
-            if (!await _roleManager.RoleExistsAsync("Patient"))
-            {
-                await _roleManager.CreateAsync(new IdentityRole("Patient"));
-            }
+            await _emailService.SendEmailAsync(dto.Email, subject, htmlMessage);
 
-            await _userManager.AddToRoleAsync(user, "Patient");
-
-            // إيقاف إرسال الإيميل مؤقتاً
-            // await SendConfirmationEmailAsync(user);
-
+            
             return new AuthResponseDto
             {
                 IsSuccess = true,
                 StatusCode = 201,
-                Message = "Registration successful. You can now log in directly",
+                Message = "Registration successful. Please check your email for the verification code.",
                 Token = null
             };
         }
+
+
+        public async Task<AuthResponseDto> VerifyEmailAsync(VerifyEmailDto dto)
+        {
+            var user = await _userManager.FindByEmailAsync(dto.Email);
+            if (user == null)
+            {
+                return new AuthResponseDto
+                {
+                    IsSuccess = false,
+                    StatusCode = 400,
+                    Message = "الحساب غير موجود"
+                };
+            }
+
+            if (user.VerificationCode != dto.Code || user.CodeExpiresAt < DateTime.UtcNow)
+            {
+                return new AuthResponseDto
+                {
+                    IsSuccess = false,
+                    StatusCode = 400,
+                    Message = "كود التحقق غير صحيح أو انتهت صلاحيته"
+                };
+            }
+
+            user.EmailConfirmed = true;
+            user.VerificationCode = null;
+            user.CodeExpiresAt = null;
+            await _userManager.UpdateAsync(user);
+
+            return new AuthResponseDto
+            {
+                IsSuccess = true,
+                StatusCode = 200,
+                Message = "تم تفعيل البريد الإلكتروني بنجاح، يمكنك تسجيل الدخول الآن"
+            };
+        }
+
+
         public async Task<AuthResponseDto> LoginAsync(LoginDto dto)
         {
             User? user = null;
@@ -135,19 +210,15 @@ namespace Application.Auth
                     Message = "Invalid email/phone or password"
                 };
             }
-
-            // التحقق من تأكيد الإيميل (معطل مؤقتاً بناءً على رغبتك)
-            /*
             if (!user.EmailConfirmed)
             {
                 return new AuthResponseDto
                 {
                     IsSuccess = false,
-                    StatusCode = 403,
-                    Message = "Please confirm your email before logging in. Check your inbox for the confirmation link"
+                    StatusCode = 401, 
+                    Message = "Invalid email/phone or password"
                 };
             }
-            */
 
             var isPasswordValid = await _userManager.CheckPasswordAsync(user, dto.Password);
             if (!isPasswordValid)
@@ -204,7 +275,6 @@ namespace Application.Auth
                 FullName = dto.FullName,
                 PhoneNumber = dto.PhoneNumber,
                 BirthDate = dto.BirthDate,
-                NationalId = dto.NationalId,
                 EmailConfirmed = true
             };
 
@@ -244,7 +314,7 @@ namespace Application.Auth
         }
         public async Task<AuthResponseDto> RegisterEmployeeAsync(RegisterEmployeeDto dto)
         {
-            var allowedRoles = new List<string> { "Assistant", "Reception", "Radiologist" , "LabTechnician" , "Pharmacist" , "Manager" };
+            var allowedRoles = new List<string> { "Assistant", "Reception", "Radiologist", "LabTechnician", "Pharmacist", "Manager" };
             if (!allowedRoles.Contains(dto.JobTitle))
             {
                 return new AuthResponseDto
@@ -277,7 +347,6 @@ namespace Application.Auth
                 FullName = dto.FullName,
                 PhoneNumber = dto.PhoneNumber,
                 BirthDate = dto.BirthDate,
-                NationalId = dto.NationalId,
                 EmailConfirmed = true
             };
 
@@ -315,51 +384,6 @@ namespace Application.Auth
                 Message = $"{dto.JobTitle} registered successfully."
             };
         }
-        public async Task<AuthResponseDto> ConfirmEmailAsync(string userId, string token)
-        {
-            var user = await _userManager.FindByIdAsync(userId);
-            if (user == null)
-            {
-                return new AuthResponseDto
-                {
-                    IsSuccess = false,
-                    StatusCode = 404,
-                    Message = "User not found"
-                };
-            }
-
-            if (user.EmailConfirmed)
-            {
-                return new AuthResponseDto
-                {
-                    IsSuccess = true,
-                    StatusCode = 200,
-                    Message = "This email is already confirmed"
-                };
-            }
-
-            var decodedToken = Encoding.UTF8.GetString(Base64UrlDecode(token));
-            var result = await _userManager.ConfirmEmailAsync(user, decodedToken);
-
-            if (!result.Succeeded)
-            {
-                return new AuthResponseDto
-                {
-                    IsSuccess = false,
-                    StatusCode = 400,
-                    Message = "Email confirmation failed. The link is invalid or has expired"
-                };
-            }
-
-            return new AuthResponseDto
-            {
-                IsSuccess = true,
-                StatusCode = 200,
-                Message = "Email confirmed successfully. You can now log in"
-            };
-        }
-
-   
 
         public async Task<ApiResponse<CurrentUserDto>> GetCurrentUserAsync(ClaimsPrincipal userClaims)
         {
@@ -372,14 +396,14 @@ namespace Application.Auth
             }
 
             var user = await _userManager.FindByIdAsync(userId);
-            
+
             if (user == null)
             {
                 return new ApiResponse<CurrentUserDto>(null, "User not found.", 404, false);
             }
 
             var roles = await _userManager.GetRolesAsync(user);
-            
+
             var primaryRole = roles.FirstOrDefault() ?? "No Role";
 
             int? profileId = null;
@@ -402,6 +426,10 @@ namespace Application.Auth
 
                 case "Assistant":
                 case "Reception":
+                case "Radiologist":
+                case "LabTechnician":
+                case "Pharmacist":
+                case "Manager":
                 case "Admin":
                     profileId = await _context.Employees
                         .Where(e => e.UserId == userId)
@@ -453,50 +481,7 @@ namespace Application.Auth
         }
 
 
-        private async Task SendConfirmationEmailAsync(User user)
-        {
-            var rawToken = await _userManager.GenerateEmailConfirmationTokenAsync(user);
-            var encodedToken = Base64UrlEncode(Encoding.UTF8.GetBytes(rawToken));
-            var apiBaseUrl = _configuration["AppSettings:ApiBaseUrl"];
-            var confirmationLink = $"{apiBaseUrl}/api/Auth/confirm-email?userId={user.Id}&token={encodedToken}";
-
-            Console.WriteLine($"[DEV] Email confirmation link: {confirmationLink}");
-
-            var subject = "Confirm Your Email - Hospital APIs";
-            var body = $@"
-        <div style='font-family: Arial, sans-serif;'>
-            <h2>Hello {WebUtility.HtmlEncode(user.FullName)}</h2>
-            <p>Please click the button below to confirm your email address:</p>
-            <p>
-                <a href='{confirmationLink}' style='background:#2d6cdf;color:#fff;padding:10px 20px;text-decoration:none;border-radius:5px;'>
-                    Confirm Email
-                </a>
-            </p>
-            <p>If the button doesn't work, copy and paste this link into your browser:</p>
-            <p>{confirmationLink}</p>
-        </div>";
-
-            await _emailService.SendEmailAsync(user.Email!, subject, body);
-        }
 
 
-        private static string Base64UrlEncode(byte[] input)
-        {
-            return Convert.ToBase64String(input)
-                .Replace('+', '-')
-                .Replace('/', '_')
-                .TrimEnd('=');
-        }
-
-        private static byte[] Base64UrlDecode(string input)
-        {
-            var base64 = input.Replace('-', '+').Replace('_', '/');
-            switch (base64.Length % 4)
-            {
-                case 2: base64 += "=="; break;
-                case 3: base64 += "="; break;
-            }
-            return Convert.FromBase64String(base64);
-        }
     }
 }

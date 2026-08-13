@@ -16,7 +16,6 @@ namespace Application.Services
         {
             _context = context;
         }
-
         public async Task<ApiResponse<Pagination<MedicineResponseDto>>> GetAllAsync(PaginationParams param)
         {
             var query = _context.Medicines.AsNoTracking().AsQueryable();
@@ -29,6 +28,9 @@ namespace Application.Services
             }
 
             var totalCount = await query.CountAsync();
+
+            // 1. إضافة الترتيب هنا (مثلاً الأحدث أو حسب الـ Id) لضمان ثبات النتائج
+            query = query.OrderBy(m => m.Id); // أو OrderByDescending(m => m.Id)
 
             var data = await query
                 .Skip((param.PageIndex - 1) * param.PageSize)

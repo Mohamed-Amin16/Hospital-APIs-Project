@@ -2,6 +2,7 @@ using Application.DTOs;
 using Application.DTOs.Auth;
 using Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 
 namespace API.Controllers
@@ -30,6 +31,13 @@ namespace API.Controllers
                 return BadRequest(result);
 
             return Ok(result); 
+        }
+        [HttpPost("verify-email")]
+        [ProducesResponseType(typeof(AuthResponseDto), StatusCodes.Status200OK)]
+        public async Task<IActionResult> VerifyEmail([FromBody] VerifyEmailDto dto)
+        {
+            var result = await _authService.VerifyEmailAsync(dto);
+            return StatusCode(result.StatusCode, result);
         }
 
         [HttpPost("login")]
@@ -94,21 +102,5 @@ namespace API.Controllers
             return Ok(result);
         }
 
-        // --- تم عمل Comment للـ Endpoint دي مؤقتاً عشان متظهرش في الـ Swagger والـ Email Confirmation واقف ---
-        /*
-        [HttpGet("confirm-email")]
-        public async Task<IActionResult> ConfirmEmail([FromQuery] string userId, [FromQuery] string token)
-        {
-            if (string.IsNullOrEmpty(userId) || string.IsNullOrEmpty(token))
-                return BadRequest("Confirmation data is incomplete");
-
-            var result = await _authService.ConfirmEmailAsync(userId, token);
-
-            if (!result.IsSuccess)
-                return BadRequest(result);
-
-            return Ok(result);
-        }
-        */
     }
 }

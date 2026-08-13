@@ -99,5 +99,23 @@ namespace API.Controllers
             var result = await _appointmentService.DeleteAppointmentAsync(id);
             return StatusCode(result.StatusCode, result);
         }
+        [HttpGet("patient/{patientId}/latest")]
+        [ProducesResponseType(typeof(ApiResponse<LatestAppointmentDetailsDto>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ApiResponse<LatestAppointmentDetailsDto>), StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> GetLatestByPatientId(int patientId)
+        {
+            try
+            {
+                var result = await _appointmentService.GetLatestAppointmentByPatientIdAsync(patientId);
+                return StatusCode(result.StatusCode, result);
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(StatusCodes.Status500InternalServerError, new ApiResponse<LatestAppointmentDetailsDto>(
+                    message: $"An error occurred while retrieving the latest appointment: {ex.Message}",
+                    statusCode: 500
+                ));
+            }
+        }
     }
 }
