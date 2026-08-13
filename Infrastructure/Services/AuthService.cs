@@ -69,6 +69,25 @@ namespace Application.Auth
 
                     await _userManager.UpdateAsync(existingEmail);
 
+                    if (!await _userManager.IsInRoleAsync(existingEmail, "Patient"))
+                    {
+                        await _userManager.AddToRoleAsync(existingEmail, "Patient");
+                    }
+
+                    // التأكد من وجود سجل Patient مرتبط بهذا المستخدم أو إنشاؤه إذا لمש يوجد
+                    // (افترض أن لديك _context للـ DbContext الخاص بك)
+                    var existingPatient = await _context.Patients.FirstOrDefaultAsync(p => p.UserId == existingEmail.Id);
+                    if (existingPatient == null)
+                    {
+                        var patient = new Patient
+                        {
+                            UserId = existingEmail.Id
+                            // يمكنك إضافة أي خصائص أخرى إن وجدت في الـ DTO
+                        };
+                        _context.Patients.Add(patient);
+                        await _context.SaveChangesAsync();
+                    }
+
                     var resendSubject = "رمز التحقق الجديد لحسابك";
                     var resendHtml = $@"<div style='font-family: Arial, sans-serif; padding: 20px; border: 1px solid #e0e0e0; border-radius: 8px; max-width: 500px; margin: auto;'>    <h2 style='color: #2c3e50; text-align: center;'>مرحباً بك في نظام المستشفى</h2>    <p style='font-size: 16px; color: #555;'>كود التحقق الجديد الخاص بك هو:</p>    <div style='text-align: center; margin: 20px 0;'>        <span style='font-size: 24px; font-weight: bold; color: #2c3e50; background: #f1f1f1; padding: 12px 24px; border-radius: 6px; display: inline-block; letter-spacing: 4px;'>{newCode}</span>    </div>    <p style='font-size: 14px; color: #888; text-align: center;'>هذا الكود صالح لمدة 10 دقائق فقط.</p></div>";
 
@@ -89,7 +108,7 @@ namespace Application.Auth
                     Message = "This email is already registered and verified"
                 };
             }
-            
+
             if (!string.IsNullOrEmpty(dto.PhoneNumber))
             {
                 var existingPhone = await _userManager.Users
@@ -116,7 +135,7 @@ namespace Application.Auth
                 FullName = dto.FullName,
                 PhoneNumber = dto.PhoneNumber,
                 BirthDate = dto.BirthDate,
-                EmailConfirmed = false, 
+                EmailConfirmed = false,
                 VerificationCode = verificationCode,
                 CodeExpiresAt = DateTime.UtcNow.AddMinutes(10)
             };
@@ -134,12 +153,31 @@ namespace Application.Auth
                 };
             }
 
+            var roleResult = await _userManager.AddToRoleAsync(user, "Patient");
+            if (!roleResult.Succeeded)
+            {
+                var roleErrors = string.Join(" | ", roleResult.Errors.Select(e => e.Description));
+                return new AuthResponseDto
+                {
+                    IsSuccess = false,
+                    StatusCode = 400,
+                    Message = $"Failed to assign role: {roleErrors}"
+                };
+            }
+
+            var patientProfile = new Patient
+            {
+                UserId = user.Id,
+            };
+
+            _context.Patients.Add(patientProfile);
+            await _context.SaveChangesAsync();
+
             var subject = "رمز التحقق لحسابك في المستشفى";
             var htmlMessage = $@"<div style='font-family: Arial, sans-serif; padding: 20px; border: 1px solid #e0e0e0; border-radius: 8px; max-width: 500px; margin: auto;'>    <h2 style='color: #2c3e50; text-align: center;'>مرحباً بك في نظام المستشفى</h2>    <p style='font-size: 16px; color: #555;'>كود التحقق الخاص بك هو:</p>    <div style='text-align: center; margin: 20px 0;'>        <span style='font-size: 24px; font-weight: bold; color: #2c3e50; background: #f1f1f1; padding: 12px 24px; border-radius: 6px; display: inline-block; letter-spacing: 4px;'>{verificationCode}</span>    </div>    <p style='font-size: 14px; color: #888; text-align: center;'>هذا الكود صالح لمدة 10 دقائق فقط. يرجى عدم مشاركته مع أحد.</p></div>";
 
             await _emailService.SendEmailAsync(dto.Email, subject, htmlMessage);
 
-            
             return new AuthResponseDto
             {
                 IsSuccess = true,
@@ -453,6 +491,8 @@ namespace Application.Auth
         private async Task<string> GenerateJwtToken(User user)
         {
             var userRoles = await _userManager.GetRolesAsync(user);
+
+            //Console.WriteLine($"USER Roles {string.Join(",",userRoles)}");
             var claims = new List<Claim>
             {
                 new Claim(JwtRegisteredClaimNames.NameId, user.Id),
