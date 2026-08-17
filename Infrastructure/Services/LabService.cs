@@ -6,6 +6,7 @@ using Domain.Common;
 using Domain.Entities;
 using Domain.Enums;
 using Infrastructure.Data;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
 namespace Infrastructure.Services
@@ -15,10 +16,13 @@ namespace Infrastructure.Services
         private readonly ApplicationDbContext _context;
         private readonly IDocumentService _documentService;
 
-        public LabService(ApplicationDbContext context, IDocumentService documentService)
+        private readonly UserManager<User> _userManager;
+
+        public LabService(ApplicationDbContext context, IDocumentService documentService, UserManager<User> UserManager)
         {
             _context = context;
             _documentService = documentService;
+            _userManager = UserManager;
         }
 
         public async Task<ApiResponse<LabTestDto>> CreateTestAsync(CreateLabTestDto dto)
@@ -276,6 +280,33 @@ namespace Infrastructure.Services
                 return new ApiResponse<bool>(false, "Lab request not found.", 404, false);
             }
 
+            var employee = await _context.Employees
+                .Include(e => e.User)
+                .FirstOrDefaultAsync(e => e.Id == dto.PerformedByLabTechnicianId);
+
+            if (employee == null)
+            {
+                return new ApiResponse<bool>(false, "The specified employee was not found.", 404, false);
+            }
+
+            if (!employee.IsActive)
+            {
+                return new ApiResponse<bool>(false, "The specified employee is inactive.", 400, false);
+            }
+
+            if (employee.User != null)
+            {
+                var isInRole = await _userManager.IsInRoleAsync(employee.User, "LabTechnician");
+                if (!isInRole)
+                {
+                    return new ApiResponse<bool>(false, "The specified employee does not have the LabTechnician role.", 400, false);
+                }
+            }
+            else
+            {
+                return new ApiResponse<bool>(false, "The employee is not linked to a valid user account.", 400, false);
+            }
+
             if (dto.Attachment != null)
             {
                 if (!string.IsNullOrEmpty(request.AttachmentUrl))
@@ -297,7 +328,6 @@ namespace Infrastructure.Services
 
             return new ApiResponse<bool>(true, "Lab result submitted successfully.", 200);
         }
-
         public async Task<ApiResponse<List<PatientLabRequestsDto>>> GetAllLabRequestsByPatientIdAsync(int patientId)
         {
             var patientExists = await _context.Patients.AnyAsync(p => p.Id == patientId);

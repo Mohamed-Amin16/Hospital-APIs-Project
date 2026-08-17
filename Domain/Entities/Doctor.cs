@@ -16,7 +16,8 @@ namespace Domain.Entities
         public string? Bio { get; set; }
         public bool IsActive { get; set; }
         public string? SpecializationDetail { get; set; }
-
+        public int? EmployeeId { get; set; }
+        public Employee? Assistant { get; set; }
         public User User { get; set; }
         public Clinic Clinic { get; set; }
         public ICollection<DoctorSchedule> Schedules { get; set; } = new List<DoctorSchedule>();

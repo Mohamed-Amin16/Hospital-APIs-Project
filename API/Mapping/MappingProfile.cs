@@ -48,8 +48,10 @@ namespace API.Mapping
 
             CreateMap<Doctor, DoctorCardDto>()
     .ForMember(dest => dest.Name, opt => opt.MapFrom(src => src.Name ?? (src.User != null ? src.User.FullName : string.Empty)))
-    .ForMember(dest => dest.Picture, opt => opt.MapFrom(src => src.User != null ? src.User.Picture : null));
-
+    .ForMember(dest => dest.Picture, opt => opt.MapFrom(src => src.User != null ? src.User.Picture : null))
+    .ForMember(dest => dest.ConsultationFee, opt => opt.MapFrom(src => src.ConsultationFee ?? (src.Clinic != null ? src.Clinic.DefaultPrice : 100)));
+   
+            
             CreateMap<Clinic, ClinicNameDto>();
 
             CreateMap<Employee, EmployeeDto>()

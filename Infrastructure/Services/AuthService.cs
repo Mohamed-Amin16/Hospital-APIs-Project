@@ -186,8 +186,6 @@ namespace Application.Auth
                 Token = null
             };
         }
-
-
         public async Task<AuthResponseDto> VerifyEmailAsync(VerifyEmailDto dto)
         {
             var user = await _userManager.FindByEmailAsync(dto.Email);
@@ -216,15 +214,16 @@ namespace Application.Auth
             user.CodeExpiresAt = null;
             await _userManager.UpdateAsync(user);
 
+            var token = await GenerateJwtToken(user); // أو _tokenService.CreateTokenAsync(user) حسب هيلكتك
+
             return new AuthResponseDto
             {
                 IsSuccess = true,
                 StatusCode = 200,
-                Message = "تم تفعيل البريد الإلكتروني بنجاح، يمكنك تسجيل الدخول الآن"
+                Message = "تم تفعيل البريد الإلكتروني بنجاح، وتم تسجيل الدخول تلقائياً",
+                Token = token 
             };
         }
-
-
         public async Task<AuthResponseDto> LoginAsync(LoginDto dto)
         {
             User? user = null;
@@ -486,7 +485,173 @@ namespace Application.Auth
 
             return new ApiResponse<CurrentUserDto>(result, "Token and Profile ID refreshed successfully.", 200);
         }
+        public async Task<AuthResponseDto> ChangePasswordAsync(ClaimsPrincipal userClaims, ChangePasswordDto dto)
+        {
+            var userId = userClaims.FindFirst(ClaimTypes.NameIdentifier)?.Value
+                         ?? userClaims.FindFirst(JwtRegisteredClaimNames.NameId)?.Value;
 
+            if (string.IsNullOrEmpty(userId))
+            {
+                return new AuthResponseDto
+                {
+                    IsSuccess = false,
+                    StatusCode = 401,
+                    Message = "Unauthorized access."
+                };
+            }
+
+            var user = await _userManager.FindByIdAsync(userId);
+            if (user == null)
+            {
+                return new AuthResponseDto
+                {
+                    IsSuccess = false,
+                    StatusCode = 404,
+                    Message = "User not found."
+                };
+            }
+
+            var result = await _userManager.ChangePasswordAsync(user, dto.CurrentPassword, dto.NewPassword);
+
+            if (!result.Succeeded)
+            {
+                var errors = string.Join(" | ", result.Errors.Select(e => e.Description));
+                return new AuthResponseDto
+                {
+                    IsSuccess = false,
+                    StatusCode = 400,
+                    Message = errors
+                };
+            }
+
+            return new AuthResponseDto
+            {
+                IsSuccess = true,
+                StatusCode = 200,
+                Message = "Password changed successfully."
+            };
+        }
+        public async Task<AuthResponseDto> ForgotPasswordAsync(ForgotPasswordDto dto)
+        {
+            var user = await _userManager.FindByEmailAsync(dto.Email);
+            if (user == null)
+            {
+                return new AuthResponseDto
+                {
+                    IsSuccess = false,
+                    StatusCode = 404,
+                    Message = "البريد الإلكتروني غير مسجل."
+                };
+            }
+
+            var random = new Random();
+            var resetCode = random.Next(100000, 999999).ToString();
+
+            user.VerificationCode = resetCode;
+            user.CodeExpiresAt = DateTime.UtcNow.AddMinutes(10);
+            await _userManager.UpdateAsync(user);
+            {
+                var subject = "كود استعادة كلمة المرور";
+                var htmlMessage = $@"<div style='font-family: Arial, sans-serif; padding: 20px; border: 1px solid #e0e0e0; border-radius: 8px; max-width: 500px; margin: auto;'>
+                <h2 style='color: #2c3e50; text-align: center;'>استعادة كلمة المرور</h2>
+                <p style='font-size: 16px; color: #555;'>كود التحقق الخاص بك هو:</p>
+                <div style='text-align: center; margin: 20px 0;'>
+                    <span style='font-size: 24px; font-weight: bold; color: #2c3e50; background: #f1f1f1; padding: 12px 24px; border-radius: 6px; display: inline-block; letter-spacing: 4px;'>{resetCode}</span>
+                </div>
+                <p style='font-size: 14px; color: #888; text-align: center;'>هذا الكود صالح لمدة 10 دقائق فقط.</p>
+            </div>";
+
+                await _emailService.SendEmailAsync(dto.Email, subject, htmlMessage);
+            }
+            return new AuthResponseDto
+            {
+                IsSuccess = true,
+                StatusCode = 200,
+                Message = "تم إرسال كود التحقق إلى بريدك الإلكتروني."
+            };
+        }
+
+        public async Task<AuthResponseDto> VerifyCodeAsync(VerifyCodeDto dto)
+        {
+            var user = await _userManager.FindByEmailAsync(dto.Email);
+            if (user == null)
+            {
+                return new AuthResponseDto
+                {
+                    IsSuccess = false,
+                    StatusCode = 400,
+                    Message = "بيانات غير صحيحة."
+                };
+            }
+
+            if (user.VerificationCode != dto.Code || user.CodeExpiresAt < DateTime.UtcNow)
+            {
+                return new AuthResponseDto
+                {
+                    IsSuccess = false,
+                    StatusCode = 400,
+                    Message = "كود التحقق غير صحيح أو انتهت صلاحيته."
+                };
+            }
+
+            return new AuthResponseDto
+            {
+                IsSuccess = true,
+                StatusCode = 200,
+                Message = "الكود صحيح. يمكنك الآن تعيين كلمة المرور الجديدة."
+            };
+        }
+        public async Task<AuthResponseDto> SetNewPasswordAsync(SetNewPasswordDto dto)
+        {
+            var user = await _userManager.FindByEmailAsync(dto.Email);
+            if (user == null)
+            {
+                return new AuthResponseDto
+                {
+                    IsSuccess = false,
+                    StatusCode = 400,
+                    Message = "بيانات غير صحيحة."
+                };
+            }
+
+            if (user.VerificationCode != dto.Code || user.CodeExpiresAt < DateTime.UtcNow)
+            {
+                return new AuthResponseDto
+                {
+                    IsSuccess = false,
+                    StatusCode = 400,
+                    Message = "كود التحقق غير صالح أو انتهت صلاحيته. يرجى إعادة الطلب."
+                };
+            }
+
+            var resetToken = await _userManager.GeneratePasswordResetTokenAsync(user);
+            var result = await _userManager.ResetPasswordAsync(user, resetToken, dto.NewPassword);
+
+            if (!result.Succeeded)
+            {
+                var errors = string.Join(" | ", result.Errors.Select(e => e.Description));
+                return new AuthResponseDto
+                {
+                    IsSuccess = false,
+                    StatusCode = 400,
+                    Message = errors
+                };
+            }
+
+            user.VerificationCode = null;
+            user.CodeExpiresAt = null;
+            await _userManager.UpdateAsync(user);
+
+            var token = await GenerateJwtToken(user); 
+
+            return new AuthResponseDto
+            {
+                IsSuccess = true,
+                StatusCode = 200,
+                Message = "تم تغيير كلمة المرور بنجاح وتسجيل الدخول تلقائياً.",
+                Token = token 
+            };
+        }
 
         private async Task<string> GenerateJwtToken(User user)
         {
@@ -520,8 +685,6 @@ namespace Application.Auth
             return new JwtSecurityTokenHandler().WriteToken(token);
         }
 
-
-
-
     }
+
 }

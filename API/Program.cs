@@ -150,6 +150,8 @@ namespace API
             builder.Services.AddScoped<IPrescriptionService, PrescriptionService>();
             builder.Services.AddScoped<IPharmacyInventoryService, PharmacyInventoryService>();
             builder.Services.AddScoped<IQueueService, QueueService>();
+            builder.Services.AddScoped<IDashboardService, DashboardService>();
+            builder.Services.AddScoped<IAssistantService, AssistantService>();
             builder.Services.AddScoped<ITelegramService, TelegramServicee>();
             builder.Services.AddScoped<IEmailSservicee, EmailSservicee>();
             builder.Services.AddScoped<IEmailService, EmailService>();

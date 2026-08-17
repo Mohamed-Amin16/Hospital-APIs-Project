@@ -16,7 +16,9 @@ namespace Domain.Entities
         public decimal? Salary { get; set; }
         public bool IsActive { get; set; }
         public User User { get; set; }
-
+        public ICollection<Doctor> ManagedDoctors { get; set; } = new List<Doctor>();
         public ICollection<Appointment> CreatedAppointments { get; set; } = new List<Appointment>();
+        public ICollection<RadiologyRequest> RadiologyRequests { get; set; } = new List<RadiologyRequest>();
+        public ICollection<LabRequest> LabRequests { get; set; } = new List<LabRequest>();
     }
 }

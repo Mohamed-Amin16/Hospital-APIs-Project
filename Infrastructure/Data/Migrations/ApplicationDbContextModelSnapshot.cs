@@ -62,6 +62,9 @@ namespace Infrastructure.Data.Migrations
                     b.Property<string>("PatientNotes")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<decimal>("Price")
+                        .HasColumnType("decimal(18,2)");
+
                     b.Property<int>("QueueNumber")
                         .HasColumnType("int");
 
@@ -142,6 +145,9 @@ namespace Infrastructure.Data.Migrations
                     b.Property<decimal?>("ConsultationFee")
                         .HasColumnType("decimal(18,2)");
 
+                    b.Property<int?>("EmployeeId")
+                        .HasColumnType("int");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
 
@@ -158,6 +164,8 @@ namespace Infrastructure.Data.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("ClinicId");
+
+                    b.HasIndex("EmployeeId");
 
                     b.HasIndex("UserId")
                         .IsUnique();
@@ -266,6 +274,9 @@ namespace Infrastructure.Data.Migrations
                     b.Property<int?>("PerformedByLabTechnicianId")
                         .HasColumnType("int");
 
+                    b.Property<decimal>("Price")
+                        .HasColumnType("decimal(18,2)");
+
                     b.Property<string>("ResultText")
                         .IsRequired()
                         .HasMaxLength(2000)
@@ -282,6 +293,8 @@ namespace Infrastructure.Data.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("LabTestId");
+
+                    b.HasIndex("PerformedByLabTechnicianId");
 
                     b.HasIndex("VisitId");
 
@@ -446,6 +459,12 @@ namespace Infrastructure.Data.Migrations
                     b.Property<DateTime>("Date")
                         .HasColumnType("datetime2");
 
+                    b.Property<DateTime?>("DispensedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsDispensed")
+                        .HasColumnType("bit");
+
                     b.Property<string>("Notes")
                         .IsRequired()
                         .HasMaxLength(500)
@@ -534,6 +553,9 @@ namespace Infrastructure.Data.Migrations
                     b.Property<int?>("PerformedByRadiologistId")
                         .HasColumnType("int");
 
+                    b.Property<decimal>("Price")
+                        .HasColumnType("decimal(18,2)");
+
                     b.Property<int>("RadiologyTestId")
                         .HasColumnType("int");
 
@@ -549,6 +571,8 @@ namespace Infrastructure.Data.Migrations
                         .HasColumnType("int");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("PerformedByRadiologistId");
 
                     b.HasIndex("RadiologyTestId");
 
@@ -893,11 +917,18 @@ namespace Infrastructure.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("Domain.Entities.Employee", "Assistant")
+                        .WithMany("ManagedDoctors")
+                        .HasForeignKey("EmployeeId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Domain.Entities.User", "User")
                         .WithOne("Doctor")
                         .HasForeignKey("Domain.Entities.Doctor", "UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("Assistant");
 
                     b.Navigation("Clinic");
 
@@ -934,6 +965,11 @@ namespace Infrastructure.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("Domain.Entities.Employee", "PerformedByLabTechnician")
+                        .WithMany("LabRequests")
+                        .HasForeignKey("PerformedByLabTechnicianId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Domain.Entities.Visit", "Visit")
                         .WithMany("LabRequests")
                         .HasForeignKey("VisitId")
@@ -941,6 +977,8 @@ namespace Infrastructure.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("LabTest");
+
+                    b.Navigation("PerformedByLabTechnician");
 
                     b.Navigation("Visit");
                 });
@@ -999,6 +1037,11 @@ namespace Infrastructure.Data.Migrations
 
             modelBuilder.Entity("Domain.Entities.RadiologyRequest", b =>
                 {
+                    b.HasOne("Domain.Entities.Employee", "PerformedByRadiologist")
+                        .WithMany("RadiologyRequests")
+                        .HasForeignKey("PerformedByRadiologistId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Domain.Entities.RadiologyTest", "RadiologyTest")
                         .WithMany("RadiologyRequests")
                         .HasForeignKey("RadiologyTestId")
@@ -1010,6 +1053,8 @@ namespace Infrastructure.Data.Migrations
                         .HasForeignKey("VisitId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("PerformedByRadiologist");
 
                     b.Navigation("RadiologyTest");
 
@@ -1108,6 +1153,12 @@ namespace Infrastructure.Data.Migrations
             modelBuilder.Entity("Domain.Entities.Employee", b =>
                 {
                     b.Navigation("CreatedAppointments");
+
+                    b.Navigation("LabRequests");
+
+                    b.Navigation("ManagedDoctors");
+
+                    b.Navigation("RadiologyRequests");
                 });
 
             modelBuilder.Entity("Domain.Entities.LabTest", b =>

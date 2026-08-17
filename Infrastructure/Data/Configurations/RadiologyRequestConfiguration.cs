@@ -31,7 +31,18 @@ namespace Infrastructure.Data.Configurations
             builder.HasOne(r => r.RadiologyTest)
                 .WithMany(t => t.RadiologyRequests)
                 .HasForeignKey(r => r.RadiologyTestId)
-                .OnDelete(DeleteBehavior.Restrict); 
+                .OnDelete(DeleteBehavior.Restrict);
+            
+            builder.Property(r => r.Price)
+                    .HasColumnType("decimal(18,2)")
+                    .IsRequired();
+
+            builder.HasOne(r => r.PerformedByRadiologist)
+                .WithMany(e => e.RadiologyRequests)
+                .HasForeignKey(r => r.PerformedByRadiologistId)
+                .OnDelete(DeleteBehavior.Restrict);
+
         }
+
     }
 }

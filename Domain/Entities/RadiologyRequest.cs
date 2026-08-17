@@ -20,8 +20,9 @@ namespace Domain.Entities
         public string NotesFromDoctor { get; set; } = string.Empty;
 
         public RadiologyRequestStatus Status { get; set; } = RadiologyRequestStatus.Pending;
-
+        public decimal Price { get; set; }
         public int? PerformedByRadiologistId { get; set; }
+        public Employee? PerformedByRadiologist { get; set; }
         public DateTime? PerformedAt { get; set; }
         public string ReportText { get; set; } = string.Empty; 
         public string ImageUrl { get; set; } = string.Empty;   

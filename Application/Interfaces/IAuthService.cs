@@ -12,6 +12,10 @@ namespace Application.Interfaces
         Task<AuthResponseDto> VerifyEmailAsync(VerifyEmailDto dto); 
         Task<AuthResponseDto> LoginAsync(LoginDto dto);
         Task<AuthResponseDto> RegisterDoctorAsync(RegisterDoctorDto dto);   
-        Task<AuthResponseDto> RegisterEmployeeAsync(RegisterEmployeeDto dto); 
+        Task<AuthResponseDto> RegisterEmployeeAsync(RegisterEmployeeDto dto);
+        Task<AuthResponseDto> ChangePasswordAsync(ClaimsPrincipal userClaims, ChangePasswordDto dto);
+        Task<AuthResponseDto> ForgotPasswordAsync(ForgotPasswordDto dto);
+        Task<AuthResponseDto> VerifyCodeAsync(VerifyCodeDto dto);
+        Task<AuthResponseDto> SetNewPasswordAsync(SetNewPasswordDto dto);
     }
 }

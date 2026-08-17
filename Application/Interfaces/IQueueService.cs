@@ -12,5 +12,6 @@ namespace Application.Interfaces
         Task<ApiResponse<PatientQueueTrackingDto>> GetPatientQueueTrackingAsync(int appointmentId);
         Task<ApiResponse<bool>> StartPatientSessionAsync(int appointmentId);
         Task<ApiResponse<bool>> DelayPatientInQueueAsync(int appointmentId);
+        Task<ApiResponse<bool>> CompletePatientSessionAsync(int appointmentId);
     }
 }

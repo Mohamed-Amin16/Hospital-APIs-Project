@@ -51,6 +51,15 @@ namespace Infrastructure.Data.Configurations
                    .WithOne(v => v.Appointment)
                    .HasForeignKey<Visit>(v => v.AppointmentId)
                    .OnDelete(DeleteBehavior.Cascade);
+
+            builder.Property(a => a.Price)
+                   .HasColumnType("decimal(18,2)")
+                   .IsRequired();
+
+            builder.HasOne(a => a.Visit)
+                .WithOne(v => v.Appointment)
+                .HasForeignKey<Visit>(v => v.AppointmentId)
+                .OnDelete(DeleteBehavior.Cascade);
         }
     }
 }

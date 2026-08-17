@@ -34,7 +34,20 @@ namespace Infrastructure.Services
 
             var clinics = await query.ToListAsync();
 
-            return _mapper.Map<List<ClinicDto>>(clinics);
+            var clinicDtos = _mapper.Map<List<ClinicDto>>(clinics);
+
+            foreach (var dto in clinicDtos)
+            {
+                var clinicEntity = clinics.FirstOrDefault(c => c.Id == dto.Id);
+
+                var minDoctorPrice = clinicEntity?.Doctors
+                    .Where(d => d.IsActive && d.ConsultationFee.HasValue)
+                    .Min(d => (decimal?)d.ConsultationFee.Value);
+
+                dto.DefaultPrice = minDoctorPrice ?? 100;
+            }
+
+            return clinicDtos;
         }
         public async Task<List<ClinicNameDto>> GetClinicNameAsync(string? name = null)
         {
@@ -51,7 +64,6 @@ namespace Infrastructure.Services
 
             return _mapper.Map<List<ClinicNameDto>>(clinics);
         }
-
         public async Task<ClinicDto> GetByIdAsync(int id)
         {
             var clinic = await _context.Clinics
@@ -64,12 +76,21 @@ namespace Infrastructure.Services
                 return null;
             }
 
-            return _mapper.Map<ClinicDto>(clinic);
-        }
+            var clinicDto = _mapper.Map<ClinicDto>(clinic);
 
+            var minDoctorPrice = clinic.Doctors
+                .Where(d => d.IsActive && d.ConsultationFee.HasValue)
+                .Min(d => (decimal?)d.ConsultationFee.Value);
+
+            clinicDto.DefaultPrice = minDoctorPrice ?? 100;
+
+            return clinicDto;
+        }
         public async Task<ClinicDto> AddAsync(CreateClinicDto createClinicDto)
         {
             var clinic = _mapper.Map<Clinic>(createClinicDto);
+            
+            clinic.DefaultPrice = 100;
 
             if (createClinicDto.Picture != null)
             {
@@ -81,6 +102,7 @@ namespace Infrastructure.Services
             await _context.SaveChangesAsync();
 
             var clinicDto = _mapper.Map<ClinicDto>(clinic);
+            clinicDto.DefaultPrice = 100;
             return clinicDto;
         }
 
@@ -114,7 +136,14 @@ namespace Infrastructure.Services
             _context.Clinics.Update(clinic);
             await _context.SaveChangesAsync();
 
-            return _mapper.Map<ClinicDto>(clinic);
+            var clinicDto = _mapper.Map<ClinicDto>(clinic);
+
+            var minDoctorPrice = clinic.Doctors
+                .Where(d => d.IsActive && d.ConsultationFee.HasValue)
+                .Min(d => (decimal?)d.ConsultationFee.Value);
+
+            clinicDto.DefaultPrice = minDoctorPrice ?? 100;
+            return clinicDto;
         }
 
         public async Task<bool> DeleteAsync(int id)

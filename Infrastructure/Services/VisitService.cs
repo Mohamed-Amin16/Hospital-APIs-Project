@@ -53,7 +53,7 @@ namespace Application.Services
                 VisitDate = DateTime.UtcNow
             };
 
-            appointment.Status = Domain.Enums.AppointmentStatus.Completed;
+            //appointment.Status = Domain.Enums.AppointmentStatus.Completed;
 
             _context.Visits.Add(visit);
             await _context.SaveChangesAsync();
@@ -181,23 +181,23 @@ namespace Application.Services
             return new ApiResponse<VisitDetailsDto>(visitDto, "Visit details retrieved successfully.", 200);
         }
 
-        // --- إدارة الأشعة ---
         public async Task<ApiResponse<int>> AddRadiologyRequestAsync(int visitId, DTOs.Radiology.CreateRadiologyRequestDto dto)
         {
             var visitExists = await _context.Visits.AnyAsync(v => v.Id == visitId);
             if (!visitExists)
                 return new ApiResponse<int>("Visit not found.", 404);
 
-            var testExists = await _context.RadiologyTests.AnyAsync(t => t.Id == dto.RadiologyTestId);
-            if (!testExists)
+            
+            var test = await _context.RadiologyTests.FindAsync(dto.RadiologyTestId);
+            if (test == null)
                 return new ApiResponse<int>("Radiology test not found.", 404);
-
             var request = new RadiologyRequest
             {
                 VisitId = visitId,
                 RadiologyTestId = dto.RadiologyTestId,
                 NotesFromDoctor = dto.NotesFromDoctor,
-                Status = Domain.Enums.RadiologyRequestStatus.Pending
+                Status = Domain.Enums.RadiologyRequestStatus.Pending,
+                Price = test.Price
             };
 
             _context.RadiologyRequests.Add(request);
@@ -211,22 +211,24 @@ namespace Application.Services
             var request = await _context.RadiologyRequests.FindAsync(requestId);
             if (request == null)
                 return new ApiResponse<bool>("Radiology request not found.", 404);
-
+            if (request.Status == Domain.Enums.RadiologyRequestStatus.Completed)
+            {
+                return new ApiResponse<bool>(false, "Cannot delete a completed radiology request.", 400);
+            }
             _context.RadiologyRequests.Remove(request);
             await _context.SaveChangesAsync();
 
             return new ApiResponse<bool>(true, "Radiology request deleted successfully.", 200);
         }
 
-        // --- إدارة التحاليل ---
         public async Task<ApiResponse<int>> AddLabRequestAsync(int visitId, CreateLabRequestDto dto)
         {
             var visitExists = await _context.Visits.AnyAsync(v => v.Id == visitId);
             if (!visitExists)
                 return new ApiResponse<int>("Visit not found.", 404);
 
-            var testExists = await _context.LabTest.AnyAsync(t => t.Id == dto.LabTestId);
-            if (!testExists)
+            var test = await _context.LabTest.FindAsync(dto.LabTestId);
+            if (test == null)
                 return new ApiResponse<int>("Lab test not found.", 404);
 
             var request = new LabRequest
@@ -234,7 +236,8 @@ namespace Application.Services
                 VisitId = visitId,
                 LabTestId = dto.LabTestId,
                 NotesFromDoctor = dto.NotesFromDoctor,
-                Status = Domain.Enums.LabRequestStatus.Pending
+                Status = Domain.Enums.LabRequestStatus.Pending,
+                Price = test.Price
             };
 
             _context.LabRequest.Add(request);
@@ -248,7 +251,11 @@ namespace Application.Services
             var request = await _context.LabRequest.FindAsync(requestId);
             if (request == null)
                 return new ApiResponse<bool>("Lab request not found.", 404);
-
+            
+            if (request.Status == Domain.Enums.LabRequestStatus.Completed)
+            {
+                return new ApiResponse<bool>(false, "Cannot delete a completed lab request.", 400);
+            }
             _context.LabRequest.Remove(request);
             await _context.SaveChangesAsync();
 

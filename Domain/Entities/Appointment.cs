@@ -19,11 +19,12 @@ namespace Domain.Entities
         public TimeSpan? ActualStartTime { get; set; }
         public int QueueNumber { get; set; }
         public int QueuePosition { get; set; }
-        public int DelayCount { get; set; } = 0; // بيحسب كم مرة المريض ده اتأجل
+        public int DelayCount { get; set; } = 0; 
         public AppointmentStatus Status { get; set; } = AppointmentStatus.Confirmed;
         public string? PatientNotes { get; set; }
-        public DateTime CreatedAt { get; set; } = DateTime.Now;
 
+        public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+        public decimal Price { get; set; }
         public CreatedByRole CreatedBy { get; set; } = CreatedByRole.Patient;
         public int? CreatedByEmployeeId { get; set; }
         public Employee? CreatedByEmployee { get; set; }

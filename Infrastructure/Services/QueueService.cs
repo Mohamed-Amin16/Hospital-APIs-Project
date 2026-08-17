@@ -6,9 +6,11 @@ using Domain.Common;
 using Domain.Entities;
 using Domain.Enums;
 using Infrastructure.Data;
+using Infrastructure.Hubs;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
-using Infrastructure.Hubs;
+using static System.Runtime.InteropServices.JavaScript.JSType;
+
 namespace Infrastructure.Services
 {
     public class QueueService : IQueueService
@@ -21,29 +23,29 @@ namespace Infrastructure.Services
             _context = context;
             _hubContext = hubContext;
         }
+
         public async Task<ApiResponse<Pagination<QueueDto>>> GetQueueByScheduleIdAsync(int doctorScheduleId, PaginationParams param)
         {
             var scheduleExists = await _context.DoctorSchedules
-              .AnyAsync(s => s.Id == doctorScheduleId);
+                .AnyAsync(s => s.Id == doctorScheduleId);
 
-            if (!scheduleExists)
-            {
-                return new ApiResponse<Pagination<QueueDto>>("Doctor schedule not found.", 404);
-            }
+            //if (!scheduleExists)
+            //{
+            //    return new ApiResponse<Pagination<QueueDto>>("Doctor schedule not found.", 404);
+            //}
 
-            // 1. بناء الاستعلام الأساسي مع استبعاد الملغيين
-            var query = _context.Appointments
-        .Include(a => a.Patient)
-          .ThenInclude(p => p.User)
-        .Where(a => a.DoctorScheduleId == doctorScheduleId &&
-              a.Status != AppointmentStatus.Cancelled)
-        .AsQueryable();
+            var query = _context.Appointments
+                .Include(a => a.Patient)
+                    .ThenInclude(p => p.User)
+                .Where(a => a.DoctorScheduleId == doctorScheduleId &&
+                      a.Status != AppointmentStatus.Cancelled)
+                .AsQueryable();
 
             if (!string.IsNullOrWhiteSpace(param.SearchTerm))
             {
                 query = query.Where(a => a.Patient != null &&
-                             a.Patient.User != null &&
-                             a.Patient.User.FullName.Contains(param.SearchTerm));
+                                     a.Patient.User != null &&
+                                     a.Patient.User.FullName.Contains(param.SearchTerm));
             }
 
             int totalCount = await query.CountAsync();
@@ -54,11 +56,11 @@ namespace Infrastructure.Services
             }
 
             var appointments = await query
-              .OrderBy(a => a.QueuePosition)
-              .Skip((param.PageIndex - 1) * param.PageSize)
-              .Take(param.PageSize)
-              .AsNoTracking()
-              .ToListAsync();
+                .OrderBy(a => a.QueuePosition)
+                .Skip((param.PageIndex - 1) * param.PageSize)
+                .Take(param.PageSize)
+                .AsNoTracking()
+                .ToListAsync();
 
             var dtos = appointments.Select(a => new QueueDto
             {
@@ -80,7 +82,7 @@ namespace Infrastructure.Services
         public async Task<ApiResponse<QueueDto>> GetCurrentPatientInQueueAsync(int doctorScheduleId)
         {
             var scheduleExists = await _context.DoctorSchedules
-              .AnyAsync(s => s.Id == doctorScheduleId);
+                .AnyAsync(s => s.Id == doctorScheduleId);
 
             if (!scheduleExists)
             {
@@ -88,17 +90,28 @@ namespace Infrastructure.Services
             }
 
             var currentAppointment = await _context.Appointments
-              .Include(a => a.Patient)
-                .ThenInclude(p => p.User)
-              .Where(a => a.DoctorScheduleId == doctorScheduleId &&
-                    a.Status == AppointmentStatus.Confirmed)
-              .OrderBy(a => a.QueuePosition)
-              .AsNoTracking()
-              .FirstOrDefaultAsync();
+                .Include(a => a.Patient)
+                    .ThenInclude(p => p.User)
+                .Where(a => a.DoctorScheduleId == doctorScheduleId &&
+                            a.Status == AppointmentStatus.InProgress)
+                .AsNoTracking()
+                .FirstOrDefaultAsync();
 
             if (currentAppointment == null)
             {
-                return new ApiResponse<QueueDto>("No patients currently waiting in the queue.", 404);
+                currentAppointment = await _context.Appointments
+                    .Include(a => a.Patient)
+                        .ThenInclude(p => p.User)
+                    .Where(a => a.DoctorScheduleId == doctorScheduleId &&
+                                a.Status == AppointmentStatus.Confirmed)
+                    .OrderBy(a => a.QueuePosition)
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync();
+            }
+
+            if (currentAppointment == null)
+            {
+                return new ApiResponse<QueueDto>("No patients currently in the queue or session.", 404);
             }
 
             var dto = new QueueDto
@@ -123,8 +136,8 @@ namespace Infrastructure.Services
             try
             {
                 var appointment = await _context.Appointments
-                  .Include(a => a.DoctorSchedule)
-                  .FirstOrDefaultAsync(a => a.Id == appointmentId);
+                    .Include(a => a.DoctorSchedule)
+                    .FirstOrDefaultAsync(a => a.Id == appointmentId);
 
                 if (appointment == null)
                 {
@@ -137,41 +150,103 @@ namespace Infrastructure.Services
                 }
 
                 int scheduleId = appointment.DoctorScheduleId;
-                int slotDuration = appointment.DoctorSchedule.SlotDuration;
                 int currentPosition = appointment.QueuePosition;
 
-                // 1. تسجيل الوقت الفعلي لدخول المريض (مثلاً 10:30)
-                var actualStartTime = DateTime.Now.TimeOfDay;
+                var actualStartTime = DateTime.UtcNow.TimeOfDay;
                 appointment.ActualStartTime = actualStartTime;
-                appointment.Status = AppointmentStatus.Completed;
+                appointment.Status = AppointmentStatus.InProgress;
 
                 TimeSpan timeDifference = actualStartTime - appointment.ExpectedStartTime;
 
                 var subsequentAppointments = await _context.Appointments
-                  .Where(a => a.DoctorScheduleId == scheduleId &&
-                        a.QueuePosition > currentPosition &&
-                        a.Status != AppointmentStatus.Cancelled &&
-                        a.Status != AppointmentStatus.Completed)
-                  .OrderBy(a => a.QueuePosition)
-                  .ToListAsync();
+                    .Where(a => a.DoctorScheduleId == scheduleId &&
+                          a.QueuePosition > currentPosition &&
+                          a.Status != AppointmentStatus.Cancelled &&
+                          a.Status != AppointmentStatus.Completed &&
+                          a.Status != AppointmentStatus.InProgress)
+                    .OrderBy(a => a.QueuePosition)
+                    .ToListAsync();
 
                 foreach (var nextAppointment in subsequentAppointments)
                 {
                     nextAppointment.QueuePosition--;
-
-                    // ترحيل وقته المتوقع بناءً على التأخير اللي حصل
-                    // يعني لو ميعاده كان 10:15 وهيتأخر 30 دقيقة، ميعاده الجديد يبقى 10:45
-
-                    nextAppointment.ExpectedStartTime = nextAppointment.ExpectedStartTime.Add(timeDifference);
+                    nextAppointment.ExpectedStartTime = nextAppointment.ExpectedStartTime.Add(timeDifference);
                 }
 
                 await _context.SaveChangesAsync();
                 await transaction.CommitAsync();
-           
+
                 await _hubContext.Clients.Group($"schedule_{scheduleId}")
-                .SendAsync("ReceiveQueueUpdate", "A patient session has started and the queue has been updated.");
-            
-                return new ApiResponse<bool>(true, "Patient session started and queue adjusted for delays successfully.", 200);
+                    .SendAsync("ReceiveQueueUpdate", "A patient has entered the clinic (In Progress), and the queue has been updated.");
+
+                return new ApiResponse<bool>(true, "Patient session started successfully.", 200);
+            }
+            catch (Exception ex)
+            {
+                await transaction.RollbackAsync();
+                return new ApiResponse<bool>($"An error occurred: {ex.Message}", 500);
+            }
+        }
+
+        public async Task<ApiResponse<bool>> CompletePatientSessionAsync(int appointmentId)
+        {
+            using var transaction = await _context.Database.BeginTransactionAsync();
+
+            try
+            {
+                var appointment = await _context.Appointments
+                    .Include(a => a.DoctorSchedule)
+                    .FirstOrDefaultAsync(a => a.Id == appointmentId);
+
+                if (appointment == null)
+                {
+                    return new ApiResponse<bool>("Appointment not found.", 404);
+                }
+
+                if (appointment.Status != AppointmentStatus.InProgress)
+                {
+                    return new ApiResponse<bool>("Only in-progress appointments can be completed.", 400);
+                }
+
+                int scheduleId = appointment.DoctorScheduleId;
+                int slotDuration = appointment.DoctorSchedule.SlotDuration;
+
+                appointment.Status = AppointmentStatus.Completed;
+
+                var subsequentAppointments = await _context.Appointments
+                    .Where(a => a.DoctorScheduleId == scheduleId &&
+                                a.Status == AppointmentStatus.Confirmed)
+                    .OrderBy(a => a.QueuePosition)
+                    .ToListAsync();
+
+                if (subsequentAppointments.Any())
+                {
+                    var currentCompletionTime = DateTime.UtcNow.TimeOfDay;
+
+                    var firstWaitingAppointment = subsequentAppointments.First();
+
+                    TimeSpan timeDifference = currentCompletionTime - firstWaitingAppointment.ExpectedStartTime;
+
+                    foreach (var nextAppt in subsequentAppointments)
+                    {
+                        var newExpectedTime = nextAppt.ExpectedStartTime.Add(timeDifference);
+
+                        if (newExpectedTime < currentCompletionTime)
+                        {
+                            newExpectedTime = currentCompletionTime;
+                        }
+
+                        nextAppt.ExpectedStartTime = newExpectedTime;
+                    }
+                }
+
+                await _context.SaveChangesAsync();
+                await transaction.CommitAsync();
+
+                await _hubContext.Clients.Group($"schedule_{scheduleId}")
+                    .SendAsync("ReceiveQueueUpdate", "The session has been completed, and the queue schedule has been adjusted.");
+
+                return new ApiResponse<bool>(true, "Patient session completed and queue adjusted successfully.", 200);
             }
             catch (Exception ex)
             {
@@ -186,8 +261,8 @@ namespace Infrastructure.Services
             try
             {
                 var appointment = await _context.Appointments
-                  .Include(a => a.DoctorSchedule)
-                  .FirstOrDefaultAsync(a => a.Id == appointmentId);
+                    .Include(a => a.DoctorSchedule)
+                    .FirstOrDefaultAsync(a => a.Id == appointmentId);
 
                 if (appointment == null)
                 {
@@ -203,24 +278,15 @@ namespace Infrastructure.Services
                 int slotDuration = appointment.DoctorSchedule.SlotDuration;
                 int currentPosition = appointment.QueuePosition;
 
-                int delaySteps;
-                if (appointment.DelayCount == 0)
-                {
-                    delaySteps = 3;
-                }
-                else
-                {
-                    delaySteps = 5;
-                }
-
+                int delaySteps = (appointment.DelayCount == 0) ? 3 : 5;
                 appointment.DelayCount++;
 
-                // 2. معرفة آخره فين في الطابور
-                int maxPosition = await _context.Appointments
-          .Where(a => a.DoctorScheduleId == scheduleId &&
-                a.Status != AppointmentStatus.Cancelled &&
-                a.Status != AppointmentStatus.Completed)
-          .MaxAsync(a => (int?)a.QueuePosition) ?? currentPosition;
+                int maxPosition = await _context.Appointments
+                    .Where(a => a.DoctorScheduleId == scheduleId &&
+                          a.Status != AppointmentStatus.Cancelled &&
+                          a.Status != AppointmentStatus.Completed &&
+                          a.Status != AppointmentStatus.InProgress)
+                    .MaxAsync(a => (int?)a.QueuePosition) ?? currentPosition;
 
                 if (currentPosition >= maxPosition)
                 {
@@ -230,18 +296,25 @@ namespace Infrastructure.Services
                 int targetPosition = currentPosition + delaySteps;
                 if (targetPosition > maxPosition)
                 {
-                    targetPosition = maxPosition; // لو تخطى آخر الطابور، يروح لآخره
-                }
+                    targetPosition = maxPosition;
+                }
+
+                int stepsMoved = targetPosition - currentPosition;
+                if (stepsMoved <= 0)
+                {
+                    return new ApiResponse<bool>("Unable to delay the patient further.", 400);
+                }
 
                 var affectedAppointments = await _context.Appointments
-                  .Where(a => a.DoctorScheduleId == scheduleId &&
-                        a.QueuePosition > currentPosition &&
-                        a.QueuePosition <= targetPosition &&
-                        a.Id != appointment.Id &&
-                        a.Status != AppointmentStatus.Cancelled &&
-                        a.Status != AppointmentStatus.Completed)
-                  .OrderBy(a => a.QueuePosition)
-                  .ToListAsync();
+                    .Where(a => a.DoctorScheduleId == scheduleId &&
+                          a.QueuePosition > currentPosition &&
+                          a.QueuePosition <= targetPosition &&
+                          a.Id != appointment.Id &&
+                          a.Status != AppointmentStatus.Cancelled &&
+                          a.Status != AppointmentStatus.Completed &&
+                          a.Status != AppointmentStatus.InProgress)
+                    .OrderBy(a => a.QueuePosition)
+                    .ToListAsync();
 
                 foreach (var appt in affectedAppointments)
                 {
@@ -249,22 +322,14 @@ namespace Infrastructure.Services
                     appt.ExpectedStartTime = appt.ExpectedStartTime.Subtract(TimeSpan.FromMinutes(slotDuration));
                 }
 
-                // 4. تحديث مكان ووقت المريض المتأخر
-                int stepsMoved = targetPosition - currentPosition;
                 appointment.QueuePosition = targetPosition;
                 appointment.ExpectedStartTime = appointment.ExpectedStartTime.Add(TimeSpan.FromMinutes(slotDuration * stepsMoved));
 
                 await _context.SaveChangesAsync();
                 await transaction.CommitAsync();
-            
 
                 await _hubContext.Clients.Group($"schedule_{scheduleId}")
-                 .SendAsync("ReceiveQueueUpdate", "A patient has been delayed, and the queue order has changed.");
-            
-
-
-
-
+                    .SendAsync("ReceiveQueueUpdate", "A patient has been delayed, and the queue order has changed.");
 
                 return new ApiResponse<bool>(true, $"Patient delayed by {stepsMoved} positions automatically based on previous delays.", 200);
             }
@@ -273,13 +338,14 @@ namespace Infrastructure.Services
                 await transaction.RollbackAsync();
                 return new ApiResponse<bool>($"An error occurred: {ex.Message}", 500);
             }
-
         }
+
         public async Task<ApiResponse<PatientQueueTrackingDto>> GetPatientQueueTrackingAsync(int appointmentId)
         {
             var appointment = await _context.Appointments
-              .Include(a => a.DoctorSchedule)
-              .FirstOrDefaultAsync(a => a.Id == appointmentId);
+                .Include(a => a.DoctorSchedule)
+                .AsNoTracking()
+                .FirstOrDefaultAsync(a => a.Id == appointmentId);
 
             if (appointment == null)
             {
@@ -288,40 +354,48 @@ namespace Infrastructure.Services
 
             int scheduleId = appointment.DoctorScheduleId;
 
-            var currentAppointment = await _context.Appointments
-              .Where(a => a.DoctorScheduleId == scheduleId &&
-                    a.Status == AppointmentStatus.Confirmed)
-              .OrderBy(a => a.QueuePosition)
-              .FirstOrDefaultAsync();
+            var queueInfo = await _context.Appointments
+                .Where(a => a.DoctorScheduleId == scheduleId && (a.Status == AppointmentStatus.Confirmed || a.Status == AppointmentStatus.InProgress))
+                .GroupBy(a => 1)
+                .Select(g => new
+                {
+                    CurrentServingNumber = g.Where(a => a.Status == AppointmentStatus.InProgress)
+                                          .OrderBy(a => a.QueuePosition)
+                                          .Select(a => (int?)a.QueueNumber)
+                                          .FirstOrDefault()
+                                          ?? g.Where(a => a.Status == AppointmentStatus.Confirmed)
+                                              .OrderBy(a => a.QueuePosition)
+                                              .Select(a => (int?)a.QueueNumber)
+                                              .FirstOrDefault() ?? 0,
+                    PatientsAhead = g.Count(a => a.QueuePosition < appointment.QueuePosition && a.Status == AppointmentStatus.Confirmed)
+                })
+                .FirstOrDefaultAsync();
 
-            int currentServingNumber = currentAppointment?.QueueNumber ?? 0;
+            int currentServingNumber = queueInfo?.CurrentServingNumber ?? 0;
+            int patientsAhead = queueInfo?.PatientsAhead ?? 0;
 
-            int patientsAhead = await _context.Appointments
-              .Where(a => a.DoctorScheduleId == scheduleId &&
-                    a.QueuePosition < appointment.QueuePosition &&
-                    a.Status == AppointmentStatus.Confirmed)
-              .CountAsync();
+            var appointmentDateTime = appointment.AppointmentDate.ToDateTime(TimeOnly.FromTimeSpan(appointment.ExpectedStartTime));
+            var currentDateTime = DateTime.UtcNow;
 
-            var currentTime = DateTime.Now.TimeOfDay;
-            TimeSpan timeDifference = appointment.ExpectedStartTime - currentTime;
-
+            TimeSpan timeDifference = appointmentDateTime - currentDateTime;
             double remainingMinutes = timeDifference.TotalMinutes;
-            bool isTimePassed = remainingMinutes <= 0;
+            bool isTimePassed = remainingMinutes <= 0 ||
+                           appointment.Status == AppointmentStatus.Completed ||
+                           appointment.Status == AppointmentStatus.InProgress;
 
             var trackingDto = new PatientQueueTrackingDto
             {
                 AppointmentId = appointment.Id,
+                AppointmentDate = appointment.AppointmentDate,
                 QueueNumber = appointment.QueueNumber,
                 QueuePosition = appointment.QueuePosition,
                 ExpectedStartTime = appointment.ExpectedStartTime,
                 Status = appointment.Status.ToString(),
                 CurrentServingQueueNumber = currentServingNumber,
-                PatientsAheadCount = appointment.Status == AppointmentStatus.Completed ? 0 : patientsAhead,
+                PatientsAheadCount = (appointment.Status == AppointmentStatus.Completed || appointment.Status == AppointmentStatus.Cancelled) ? 0 : patientsAhead,
 
-                // جلب مواعيد الدكتور في المستشفى من الـ DoctorSchedule
-                ScheduleStartTime = appointment.DoctorSchedule.StartTime,
+                ScheduleStartTime = appointment.DoctorSchedule.StartTime,
                 ScheduleEndTime = appointment.DoctorSchedule.EndTime,
-
                 RemainingMinutes = isTimePassed ? 0 : Math.Round(remainingMinutes, 1),
                 IsTimePassed = isTimePassed
             };

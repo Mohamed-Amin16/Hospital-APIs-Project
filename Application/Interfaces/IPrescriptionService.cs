@@ -1,4 +1,5 @@
-﻿using Application.DTOs.Common;
+﻿using Application.DTOs;
+using Application.DTOs.Common;
 using Application.DTOs.Prescription;
 using Domain.Common;
 
@@ -8,6 +9,7 @@ namespace Application.Interfaces.Services
     {
         Task<ApiResponse<List<PatientPrescriptionDetailsDto>>> GetAllPrescriptionsByPatientIdAsync(int patientId);
         Task<ApiResponse<PatientPrescriptionDetailsDto>> GetLatestPrescriptionByPatientIdAsync(int patientId);
+        Task<ApiResponse<PrescriptionDispenseDetailsDto>> GetDispenseDetailsAsync(int id);
         Task<ApiResponse<Pagination<PrescriptionResponseDto>>> GetAllAsync(PaginationParams param);
         Task<ApiResponse<PrescriptionResponseDto>> GetByIdAsync(int id);
     }

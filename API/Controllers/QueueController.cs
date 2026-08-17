@@ -46,6 +46,13 @@ namespace API.Controllers
             var response = await _queueService.StartPatientSessionAsync(appointmentId);
             return StatusCode(response.StatusCode, response);
         }
+        [HttpPost("appointment/{appointmentId}/complete")]
+        [ProducesResponseType(typeof(ApiResponse<bool>), StatusCodes.Status200OK)]
+        public async Task<ActionResult<ApiResponse<bool>>> CompletePatientSession(int appointmentId)
+        {
+            var response = await _queueService.CompletePatientSessionAsync(appointmentId);
+            return StatusCode(response.StatusCode, response);
+        }
 
         [HttpPost("appointment/{appointmentId}/delay")]
         [ProducesResponseType(typeof(ApiResponse<bool>), StatusCodes.Status200OK)]

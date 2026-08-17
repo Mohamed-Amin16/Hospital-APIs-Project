@@ -14,9 +14,6 @@ namespace Application.DTOs.Clinic
 
         public string? PhoneExtension { get; set; }
 
-        [Required]
-        [Range(0, double.MaxValue, ErrorMessage = "Price must be a positive number")]
-        public decimal DefaultPrice { get; set; }
         public IFormFile? Picture { get; set; }
     }
 }

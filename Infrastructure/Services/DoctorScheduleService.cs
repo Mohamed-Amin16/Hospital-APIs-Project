@@ -91,10 +91,9 @@ namespace Infrastructure.Services
 
             if (filter.UpcomingOnly)
             {
-                var today = DateOnly.FromDateTime(DateTime.Today);
+                var today = DateOnly.FromDateTime(DateTime.UtcNow);
                 query = query.Where(s => s.ScheduleDate >= today && s.IsActive == true);
             }
-
             query = query.OrderBy(s => s.ScheduleDate).ThenBy(s => s.StartTime);
 
             var schedules = await query.ToListAsync();
@@ -130,8 +129,8 @@ namespace Infrastructure.Services
             {
                 return new ApiResponse<List<DoctorAvailableSlotsDto>>(null, $"Doctor with ID {doctorId} does not exist.", 404, false);
             }
-
-            var currentDate = DateOnly.FromDateTime(DateTime.Now);
+            var currentDate = DateOnly.FromDateTime(DateTime.UtcNow);
+            
             var currentYear = currentDate.Year;
 
             var slots = await _context.DoctorSchedules
@@ -163,9 +162,8 @@ namespace Infrastructure.Services
             {
                 return new ApiResponse<List<DoctorDaySlotsDto>>(null, $"Doctor with ID {doctorId} does not exist.", 404, false);
             }
-
-            var currentDate = DateOnly.FromDateTime(DateTime.Now);
-            var currentTime = TimeOnly.FromDateTime(DateTime.Now);
+            var currentDate = DateOnly.FromDateTime(DateTime.UtcNow);
+            var currentTime = TimeOnly.FromDateTime(DateTime.UtcNow);
 
             if (date < currentDate)
             {

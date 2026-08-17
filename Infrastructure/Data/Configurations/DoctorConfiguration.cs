@@ -27,6 +27,12 @@ namespace Infrastructure.Data.Configurations
                    .WithMany(c => c.Doctors)
                    .HasForeignKey(d => d.ClinicId)
                    .OnDelete(DeleteBehavior.Restrict);
+
+            builder.HasOne(d => d.Assistant)
+                   .WithMany(e => e.ManagedDoctors)
+                   .HasForeignKey(d => d.EmployeeId)
+                   .IsRequired(false)
+                   .OnDelete(DeleteBehavior.Restrict);
         }
     }
 }

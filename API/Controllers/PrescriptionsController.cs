@@ -57,6 +57,12 @@ namespace API.Controllers
             }
         }
 
+        [HttpGet("{id}/dispense-details")]
+        public async Task<IActionResult> GetDispenseDetails(int id)
+        {
+            var result = await _prescriptionService.GetDispenseDetailsAsync(id);
+            return StatusCode(result.StatusCode, result);
+        }
         [HttpGet]
         [ProducesResponseType(typeof(ApiResponse<Pagination<PrescriptionResponseDto>>), StatusCodes.Status200OK)]
         public async Task<IActionResult> GetAll([FromQuery] PaginationParams param)

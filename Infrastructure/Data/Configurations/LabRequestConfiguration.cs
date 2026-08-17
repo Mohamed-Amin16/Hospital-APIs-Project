@@ -36,6 +36,15 @@ namespace Infrastructure.Data.Configurations
                 .WithMany(t => t.LabRequests)
                 .HasForeignKey(r => r.LabTestId)
                 .OnDelete(DeleteBehavior.Restrict);
+
+            builder.Property(r => r.Price)
+                .HasColumnType("decimal(18,2)")
+                .IsRequired();
+
+            builder.HasOne(r => r.PerformedByLabTechnician)
+                .WithMany(e => e.LabRequests)
+                .HasForeignKey(r => r.PerformedByLabTechnicianId)
+                .OnDelete(DeleteBehavior.Restrict);
         }
     }
 }

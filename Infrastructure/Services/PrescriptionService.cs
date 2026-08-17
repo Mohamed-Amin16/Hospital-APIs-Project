@@ -1,4 +1,5 @@
-﻿using Application.DTOs.Common;
+﻿using Application.DTOs;
+using Application.DTOs.Common;
 using Application.DTOs.Prescription;
 using Application.Interfaces.Services;
 using Domain.Common;
@@ -106,6 +107,42 @@ namespace Application.Services
 
             return new ApiResponse<PatientPrescriptionDetailsDto>(latestVisit, "Latest prescription retrieved successfully.", 200);
         }
+
+        public async Task<ApiResponse<PrescriptionDispenseDetailsDto>> GetDispenseDetailsAsync(int id)
+        {
+            var prescription = await _context.Prescriptions
+                .AsNoTracking()
+                .Include(p => p.PrescriptionItems)
+                    .ThenInclude(pi => pi.Medicine)
+                        .ThenInclude(m => m.PharmacyInventory)
+                .FirstOrDefaultAsync(p => p.Id == id);
+
+            if (prescription == null)
+                return new ApiResponse<PrescriptionDispenseDetailsDto>("الروشتة غير موجودة", 404);
+
+            var response = new PrescriptionDispenseDetailsDto
+            {
+                PrescriptionId = prescription.Id,
+                PrescriptionDate = prescription.Date,
+                IsDispensed = prescription.IsDispensed,
+                Notes = prescription.Notes,
+                Items = prescription.PrescriptionItems.Select(item => new PrescriptionDispenseItemDto
+                {
+                    MedicineId = item.MedicineId,
+                    MedicineName = item.Medicine?.Name ?? string.Empty,
+                    ActiveIngredient = item.Medicine?.ActiveIngredient ?? string.Empty,
+                    RequiredQuantity = item.Quantity,
+                    InstructionsSummary = $"{item.Dosage} - {item.Frequency} - {item.Duration} - {item.Instruction}",
+                    UnitPrice = item.Medicine?.PharmacyInventory?.UnitPrice ?? 0,
+                    AvailableQuantity = item.Medicine?.PharmacyInventory?.QuantityInStock ?? 0,
+                    IsAvailable = (item.Medicine?.PharmacyInventory?.QuantityInStock ?? 0) >= item.Quantity
+                }).ToList()
+            };
+            
+            return new ApiResponse<PrescriptionDispenseDetailsDto>(response, "تم استرجاع تفاصيل الصرف بنجاح", 200);
+        }
+
+
         public async Task<ApiResponse<Pagination<PrescriptionResponseDto>>> GetAllAsync(PaginationParams param)
         {
             var query = _context.Prescriptions
