@@ -22,6 +22,10 @@ namespace Infrastructure.Data.Configurations
             builder.Property(pi => pi.Frequency)
                 .HasConversion<string>()
                 .HasMaxLength(50);
+            
+            builder.Property(pi => pi.UnitPrice)
+                .IsRequired()
+                .HasColumnType("decimal(18,2)");
 
             builder.Property(pi => pi.Duration)
                 .HasConversion<string>()

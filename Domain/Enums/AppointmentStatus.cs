@@ -11,6 +11,7 @@ namespace Domain.Enums
         Confirmed = 1,
         InProgress = 2,
         Completed = 3,
-        Cancelled = 4,
+        pending = 4,
+        Cancelled = 5,
     }
 }

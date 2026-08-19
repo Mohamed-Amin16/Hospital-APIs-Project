@@ -108,6 +108,121 @@ namespace Application.Services
             return new ApiResponse<PatientPrescriptionDetailsDto>(latestVisit, "Latest prescription retrieved successfully.", 200);
         }
 
+        public async Task<ApiResponse<PrescriptionPreviewDto>> GetPrescriptionPreview(int prescriptionId)
+        {
+            var prescription = await _context.Prescriptions
+                .Include(p => p.PrescriptionItems)
+                    .ThenInclude(pi => pi.Medicine)
+                        .ThenInclude(m => m.PharmacyInventory)
+                .FirstOrDefaultAsync(p => p.Id == prescriptionId);
+
+            if (prescription == null)
+                return new ApiResponse<PrescriptionPreviewDto>("الروشتة غير موجودة.", 404, false);
+
+            var itemPreviews = new List<PrescriptionItemPreviewDto>();
+            var shortageMessages = new List<string>();
+
+            foreach (var item in prescription.PrescriptionItems)
+            {
+                int availableQty = item.Medicine.PharmacyInventory?.QuantityInStock ?? 0;
+                decimal unitPrice = item.Medicine.PharmacyInventory?.UnitPrice ?? 0;
+                int requestedQty = item.Quantity;
+
+                string statusMessage;
+                if (availableQty == 0)
+                {
+                    statusMessage = $"الدواء غير متوفر تماماً في المخزون (المطلوب: {requestedQty}, المتوفر: 0).";
+                    shortageMessages.Add($"{item.Medicine.Name}: غير متوفر");
+                }
+                else if (availableQty < requestedQty)
+                {
+                    int shortage = requestedQty - availableQty;
+                    statusMessage = $"يوجد نقص في الكمية (المطلوب: {requestedQty}, المتوفر بالمخزون: {availableQty}, النقص: {shortage}).";
+                    shortageMessages.Add($"{item.Medicine.Name}: نقص {shortage} علبة");
+                }
+                else
+                {
+                    statusMessage = "متوفر بالكامل.";
+                }
+
+                itemPreviews.Add(new PrescriptionItemPreviewDto
+                {
+                    PrescriptionItemId = item.Id,
+                    MedicineName = item.Medicine.Name,
+                    RequestedQuantity = requestedQty,
+                    AvailableQuantity = availableQty,
+                    UnitPrice = unitPrice,
+                    StatusMessage = statusMessage
+                });
+            }
+
+            bool hasShortage = shortageMessages.Any();
+            string generalSummary = hasShortage
+                ? $"يوجد نقص في الأدوية الآتية: {string.Join(" | ", shortageMessages)}"
+                : "جميع أدوية الروشتة متوفرة وجاهزة للصرف بالكامل.";
+
+            var preview = new PrescriptionPreviewDto
+            {
+                PrescriptionId = prescription.Id,
+                HasShortage = hasShortage,
+                ShortageSummary = generalSummary,
+                Items = itemPreviews
+            };
+
+            return new ApiResponse<PrescriptionPreviewDto>(preview, "تم جلب بيانات المعاينة بنجاح.", 200, true);
+        }
+        public async Task<ApiResponse<bool>> HandleAsync(int prescriptionId)
+        {
+            using var transaction = await _context.Database.BeginTransactionAsync();
+
+            try
+            {
+                var prescription = await _context.Prescriptions
+                    .Include(p => p.PrescriptionItems)
+                        .ThenInclude(pi => pi.Medicine)
+                            .ThenInclude(m => m.PharmacyInventory)
+                    .FirstOrDefaultAsync(p => p.Id == prescriptionId);
+
+                if (prescription == null)
+                    return new ApiResponse<bool>("الروشتة غير موجودة.", 404, false);
+
+                if (prescription.IsDispensed)
+                    return new ApiResponse<bool>("هذه الروشتة تم صرفها مسبقاً.", 400, false);
+
+                foreach (var item in prescription.PrescriptionItems)
+                {
+                    var inventory = item.Medicine.PharmacyInventory;
+
+                    if (inventory == null || inventory.QuantityInStock <= 0) continue;
+
+                    int qtyToDispense = Math.Min(item.Quantity, inventory.QuantityInStock);
+
+                    inventory.QuantityInStock -= qtyToDispense;
+                    _context.PharmacyInventories.Update(inventory);
+                }
+
+                prescription.IsDispensed = true;
+                prescription.DispensedAt = DateTime.UtcNow;
+                _context.Prescriptions.Update(prescription);
+
+                await _context.SaveChangesAsync();
+                await transaction.CommitAsync();
+
+                return new ApiResponse<bool>(true, "تم صرف الروشتة وتحديث المخزون بنجاح.", 200, true);
+            }
+            catch (Exception ex)
+            {
+                await transaction.RollbackAsync();
+                return new ApiResponse<bool>($"حدث خطأ أثناء عملية الصرف: {ex.Message}", 500, false);
+            }
+        }
+
+
+
+
+
+
+
         public async Task<ApiResponse<PrescriptionDispenseDetailsDto>> GetDispenseDetailsAsync(int id)
         {
             var prescription = await _context.Prescriptions

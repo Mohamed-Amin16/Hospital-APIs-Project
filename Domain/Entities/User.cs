@@ -18,6 +18,7 @@ namespace Domain.Entities
         public Employee? Employee { get; set; }
         public string? VerificationCode { get; set; }
         public DateTime? CodeExpiresAt { get; set; }
+        public ICollection<Notification> Notifications { get; set; }= new List<Notification>();
     }
 
 }

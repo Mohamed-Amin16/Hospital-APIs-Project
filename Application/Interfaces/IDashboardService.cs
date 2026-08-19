@@ -14,5 +14,7 @@ namespace Application.Interfaces
 
         Task<DepartmentDashboardDto> GetRadiologyDashboardAsync(DepartmentDashboardFilterDto filter);
         Task<DepartmentDashboardDto> GetLabDashboardAsync(DepartmentDashboardFilterDto filter);
+
+        Task<DepartmentDashboardDto> GetPharmacyDashboardAsync(DepartmentDashboardFilterDto filter);
     }
 }

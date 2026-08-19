@@ -219,6 +219,59 @@ namespace Infrastructure.Services
                 Technicians = techniciansStats
             };
         }
+
+        public async Task<DepartmentDashboardDto> GetPharmacyDashboardAsync(DepartmentDashboardFilterDto filter)
+        {
+            var (startDate, endDate) = GetDateRange(filter);
+
+            var query = _context.Prescriptions
+                .Include(p => p.PrescriptionItems)
+                .Include(p => p.Visit)
+                .AsQueryable();
+
+            // الفلترة بناءً على تاريخ الروشتة أو تاريخ الصرف
+            if (startDate.HasValue)
+                query = query.Where(p => p.Date >= startDate.Value || (p.DispensedAt.HasValue && p.DispensedAt.Value >= startDate.Value));
+
+            if (endDate.HasValue)
+                query = query.Where(p => p.Date <= endDate.Value || (p.DispensedAt.HasValue && p.DispensedAt.Value <= endDate.Value));
+
+            var totalRequests = await query.CountAsync(); // إجمالي الروشتات
+            var pendingRequests = await query.CountAsync(p => !p.IsDispensed); // غير المصروفة
+            var completedRequests = await query.CountAsync(p => p.IsDispensed); // المصروفة
+
+            // إجمالي الدخل = مجموع (الكمية × السعر) لكل الأدوية في الروشتات المصروفة فقط
+            var totalRevenue = await query
+                .Where(p => p.IsDispensed)
+                .SelectMany(p => p.PrescriptionItems)
+                .SumAsync(pi => (decimal?)(pi.Quantity * pi.UnitPrice)) ?? 0;
+
+            // إذا أردت جلب إحصائيات الصيادلة (إذا كان لديك جدول أو دور للصيادلة مشابه للـ Lab/Radiology)
+            // يمكنك تركها فارغة أو جلبهم بنفس طريقة الـ Radiologists
+            var pharmacistsStats = await _context.Employees
+                .Include(e => e.User)
+                .Where(e => e.User != null && _context.UserRoles
+                    .Where(ur => _context.Roles.Any(ro => ro.Id == ur.RoleId && ro.Name == "Pharmacist"))
+                    .Any(ur => ur.UserId == e.UserId))
+                .Select(e => new DepartmentEmployeeStatDto
+                {
+                    EmployeeId = e.Id,
+                    EmployeeName = e.User != null ? e.User.FullName : "Unknown",
+                    JobTitle = e.JobTitle ?? "Pharmacist",
+                    CompletedTasksCount = 0 
+                })
+                .ToListAsync();
+
+            return new DepartmentDashboardDto
+            {
+                TotalRequests = totalRequests,         
+                PendingRequests = pendingRequests,     
+                CompletedRequests = completedRequests, 
+                TotalRevenue = totalRevenue,           
+                TotalTechniciansCount = pharmacistsStats.Count,
+                Technicians = pharmacistsStats
+            };
+        }
         private (DateTime? StartDate, DateTime? EndDate) GetDateRange(DepartmentDashboardFilterDto filter)
         {
             DateTime? startDate = filter.FromDate;

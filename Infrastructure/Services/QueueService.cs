@@ -1,4 +1,5 @@
-﻿using Application.DTOs.Appointment;
+﻿using Application.Auth;
+using Application.DTOs.Appointment;
 using Application.DTOs.Common;
 using Application.DTOs.Queue;
 using Application.Interfaces;
@@ -9,7 +10,6 @@ using Infrastructure.Data;
 using Infrastructure.Hubs;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
-using static System.Runtime.InteropServices.JavaScript.JSType;
 
 namespace Infrastructure.Services
 {
@@ -17,11 +17,13 @@ namespace Infrastructure.Services
     {
         private readonly ApplicationDbContext _context;
         private readonly IHubContext<QueueHub> _hubContext;
+        private readonly IEmailService _emailService;
 
-        public QueueService(ApplicationDbContext context, IHubContext<QueueHub> hubContext)
+        public QueueService(ApplicationDbContext context, IHubContext<QueueHub> hubContext, IEmailService emailService)
         {
             _context = context;
             _hubContext = hubContext;
+            _emailService = emailService;
         }
 
         public async Task<ApiResponse<Pagination<QueueDto>>> GetQueueByScheduleIdAsync(int doctorScheduleId, PaginationParams param)
@@ -29,10 +31,10 @@ namespace Infrastructure.Services
             var scheduleExists = await _context.DoctorSchedules
                 .AnyAsync(s => s.Id == doctorScheduleId);
 
-            //if (!scheduleExists)
-            //{
-            //    return new ApiResponse<Pagination<QueueDto>>("Doctor schedule not found.", 404);
-            //}
+            if (!scheduleExists)
+            {
+                return new ApiResponse<Pagination<QueueDto>>("Doctor schedule not found.", 404);
+            }
 
             var query = _context.Appointments
                 .Include(a => a.Patient)
@@ -43,17 +45,13 @@ namespace Infrastructure.Services
 
             if (!string.IsNullOrWhiteSpace(param.SearchTerm))
             {
+                var searchTerm = param.SearchTerm.Trim();
                 query = query.Where(a => a.Patient != null &&
                                      a.Patient.User != null &&
-                                     a.Patient.User.FullName.Contains(param.SearchTerm));
+                                     a.Patient.User.FullName.Contains(searchTerm));
             }
 
             int totalCount = await query.CountAsync();
-
-            if (totalCount == 0)
-            {
-                return new ApiResponse<Pagination<QueueDto>>("No appointments found matching your criteria.", 404);
-            }
 
             var appointments = await query
                 .OrderBy(a => a.QueuePosition)
@@ -93,7 +91,7 @@ namespace Infrastructure.Services
                 .Include(a => a.Patient)
                     .ThenInclude(p => p.User)
                 .Where(a => a.DoctorScheduleId == doctorScheduleId &&
-                            a.Status == AppointmentStatus.InProgress)
+                    a.Status == AppointmentStatus.InProgress)
                 .AsNoTracking()
                 .FirstOrDefaultAsync();
 
@@ -103,7 +101,7 @@ namespace Infrastructure.Services
                     .Include(a => a.Patient)
                         .ThenInclude(p => p.User)
                     .Where(a => a.DoctorScheduleId == doctorScheduleId &&
-                                a.Status == AppointmentStatus.Confirmed)
+                                  a.Status == AppointmentStatus.Confirmed)
                     .OrderBy(a => a.QueuePosition)
                     .AsNoTracking()
                     .FirstOrDefaultAsync();
@@ -137,6 +135,8 @@ namespace Infrastructure.Services
             {
                 var appointment = await _context.Appointments
                     .Include(a => a.DoctorSchedule)
+                    .Include(a => a.Patient)
+                        .ThenInclude(p => p.User)
                     .FirstOrDefaultAsync(a => a.Id == appointmentId);
 
                 if (appointment == null)
@@ -152,18 +152,19 @@ namespace Infrastructure.Services
                 int scheduleId = appointment.DoctorScheduleId;
                 int currentPosition = appointment.QueuePosition;
 
-                var actualStartTime = DateTime.UtcNow.TimeOfDay;
+                var actualStartTime = DateTime.UtcNow;
                 appointment.ActualStartTime = actualStartTime;
                 appointment.Status = AppointmentStatus.InProgress;
 
+                // التعامل مع فارق الوقت باستخدام TimeSpan بناءً على الـ DateTime
                 TimeSpan timeDifference = actualStartTime - appointment.ExpectedStartTime;
 
                 var subsequentAppointments = await _context.Appointments
                     .Where(a => a.DoctorScheduleId == scheduleId &&
-                          a.QueuePosition > currentPosition &&
-                          a.Status != AppointmentStatus.Cancelled &&
-                          a.Status != AppointmentStatus.Completed &&
-                          a.Status != AppointmentStatus.InProgress)
+                                  a.QueuePosition > currentPosition &&
+                                  a.Status != AppointmentStatus.Cancelled &&
+                                  a.Status != AppointmentStatus.Completed &&
+                                  a.Status != AppointmentStatus.InProgress)
                     .OrderBy(a => a.QueuePosition)
                     .ToListAsync();
 
@@ -171,13 +172,24 @@ namespace Infrastructure.Services
                 {
                     nextAppointment.QueuePosition--;
                     nextAppointment.ExpectedStartTime = nextAppointment.ExpectedStartTime.Add(timeDifference);
+                    if (nextAppointment.Patient?.User != null)
+                    {
+                        string message = $"تم تحديث طابور الانتظار. رقم دورك الحالي هو {nextAppointment.QueueNumber}، والوقت المتوقع لدخولك أصبح {nextAppointment.ExpectedStartTime:HH:mm}.";
+                        await CreateNotificationAsync(nextAppointment.Patient.User.Id, message);
+                    }
+                }
+
+                if (appointment.Patient?.User != null)
+                {
+                    string message = $"لقد بدأت جلستك الطبية الآن (دورك رقم {appointment.QueueNumber})، تفضل بالدخول للعيادة.";
+                    await CreateNotificationAsync(appointment.Patient.User.Id, message);
                 }
 
                 await _context.SaveChangesAsync();
                 await transaction.CommitAsync();
 
                 await _hubContext.Clients.Group($"schedule_{scheduleId}")
-                    .SendAsync("ReceiveQueueUpdate", "A patient has entered the clinic (In Progress), and the queue has been updated.");
+                    .SendAsync("ReceiveQueueUpdate", "A patient has been entered the clinic (In Progress), and the queue has been updated.");
 
                 return new ApiResponse<bool>(true, "Patient session started successfully.", 200);
             }
@@ -196,6 +208,8 @@ namespace Infrastructure.Services
             {
                 var appointment = await _context.Appointments
                     .Include(a => a.DoctorSchedule)
+                    .Include(a => a.Patient)
+                         .ThenInclude(p => p.User)
                     .FirstOrDefaultAsync(a => a.Id == appointmentId);
 
                 if (appointment == null)
@@ -214,17 +228,17 @@ namespace Infrastructure.Services
                 appointment.Status = AppointmentStatus.Completed;
 
                 var subsequentAppointments = await _context.Appointments
+                    .Include(a => a.Patient)
+                        .ThenInclude(p => p.User)
                     .Where(a => a.DoctorScheduleId == scheduleId &&
-                                a.Status == AppointmentStatus.Confirmed)
+                                  a.Status == AppointmentStatus.Confirmed)
                     .OrderBy(a => a.QueuePosition)
                     .ToListAsync();
 
                 if (subsequentAppointments.Any())
                 {
-                    var currentCompletionTime = DateTime.UtcNow.TimeOfDay;
-
+                    var currentCompletionTime = DateTime.UtcNow;
                     var firstWaitingAppointment = subsequentAppointments.First();
-
                     TimeSpan timeDifference = currentCompletionTime - firstWaitingAppointment.ExpectedStartTime;
 
                     foreach (var nextAppt in subsequentAppointments)
@@ -237,7 +251,19 @@ namespace Infrastructure.Services
                         }
 
                         nextAppt.ExpectedStartTime = newExpectedTime;
+
+                        if (nextAppt.Patient?.User != null)
+                        {
+                            string waitingMessage = $"تم تحديث جدول الانتظار. أصبح الوقت المتوقع لدخولك هو {nextAppt.ExpectedStartTime:HH:mm}.";
+                            await CreateNotificationAsync(nextAppt.Patient.User.Id, waitingMessage);
+                        }
                     }
+                }
+
+                if (appointment.Patient?.User != null)
+                {
+                    string completedMessage = "لقد انتهت جلستك الطبية بنجاح. نتمنى لك الشفاء العاجل!";
+                    await CreateNotificationAsync(appointment.Patient.User.Id, completedMessage);
                 }
 
                 await _context.SaveChangesAsync();
@@ -254,6 +280,7 @@ namespace Infrastructure.Services
                 return new ApiResponse<bool>($"An error occurred: {ex.Message}", 500);
             }
         }
+
         public async Task<ApiResponse<bool>> DelayPatientInQueueAsync(int appointmentId)
         {
             using var transaction = await _context.Database.BeginTransactionAsync();
@@ -262,6 +289,8 @@ namespace Infrastructure.Services
             {
                 var appointment = await _context.Appointments
                     .Include(a => a.DoctorSchedule)
+                    .Include(a => a.Patient)
+                        .ThenInclude(p => p.User)
                     .FirstOrDefaultAsync(a => a.Id == appointmentId);
 
                 if (appointment == null)
@@ -306,6 +335,8 @@ namespace Infrastructure.Services
                 }
 
                 var affectedAppointments = await _context.Appointments
+                    .Include(a => a.Patient)
+                        .ThenInclude(p => p.User)
                     .Where(a => a.DoctorScheduleId == scheduleId &&
                           a.QueuePosition > currentPosition &&
                           a.QueuePosition <= targetPosition &&
@@ -319,11 +350,23 @@ namespace Infrastructure.Services
                 foreach (var appt in affectedAppointments)
                 {
                     appt.QueuePosition--;
-                    appt.ExpectedStartTime = appt.ExpectedStartTime.Subtract(TimeSpan.FromMinutes(slotDuration));
+                    appt.ExpectedStartTime = appt.ExpectedStartTime.AddMinutes(-slotDuration);
+
+                    if (appt.Patient?.User != null)
+                    {
+                        string advanceMessage = $"تم تحديث دورك في الطابور لتأخير مريض قبلك. أصبح رقم دورك {appt.QueueNumber}، والوقت المتوقع لدخولك هو {appt.ExpectedStartTime:HH:mm}.";
+                        await CreateNotificationAsync(appt.Patient.User.Id, advanceMessage);
+                    }
                 }
 
                 appointment.QueuePosition = targetPosition;
-                appointment.ExpectedStartTime = appointment.ExpectedStartTime.Add(TimeSpan.FromMinutes(slotDuration * stepsMoved));
+                appointment.ExpectedStartTime = appointment.ExpectedStartTime.AddMinutes(slotDuration * stepsMoved);
+
+                if (appointment.Patient?.User != null)
+                {
+                    string delayMessage = $"تم تأخير موعدك بناءً على طلبك أو التحديثات. أصبح رقم دورك الجديد {appointment.QueueNumber}، والوقت المتوقع لدخولك هو {appointment.ExpectedStartTime:HH:mm}.";
+                    await CreateNotificationAsync(appointment.Patient.User.Id, delayMessage);
+                }
 
                 await _context.SaveChangesAsync();
                 await transaction.CommitAsync();
@@ -374,14 +417,13 @@ namespace Infrastructure.Services
             int currentServingNumber = queueInfo?.CurrentServingNumber ?? 0;
             int patientsAhead = queueInfo?.PatientsAhead ?? 0;
 
-            var appointmentDateTime = appointment.AppointmentDate.ToDateTime(TimeOnly.FromTimeSpan(appointment.ExpectedStartTime));
-            var currentDateTime = DateTime.UtcNow;
-
-            TimeSpan timeDifference = appointmentDateTime - currentDateTime;
+            var currentTime = DateTime.UtcNow;
+            TimeSpan timeDifference = appointment.ExpectedStartTime - currentTime;
             double remainingMinutes = timeDifference.TotalMinutes;
+
             bool isTimePassed = remainingMinutes <= 0 ||
-                           appointment.Status == AppointmentStatus.Completed ||
-                           appointment.Status == AppointmentStatus.InProgress;
+                                  appointment.Status == AppointmentStatus.Completed ||
+                                  appointment.Status == AppointmentStatus.InProgress;
 
             var trackingDto = new PatientQueueTrackingDto
             {
@@ -394,13 +436,67 @@ namespace Infrastructure.Services
                 CurrentServingQueueNumber = currentServingNumber,
                 PatientsAheadCount = (appointment.Status == AppointmentStatus.Completed || appointment.Status == AppointmentStatus.Cancelled) ? 0 : patientsAhead,
 
-                ScheduleStartTime = appointment.DoctorSchedule.StartTime,
+                ScheduleStartTime = appointment.DoctorSchedule.StartTime, // أو ربطه بالـ Schedule الخاص بالدكتور حسب نوع البيانات لديه
                 ScheduleEndTime = appointment.DoctorSchedule.EndTime,
                 RemainingMinutes = isTimePassed ? 0 : Math.Round(remainingMinutes, 1),
                 IsTimePassed = isTimePassed
             };
 
             return new ApiResponse<PatientQueueTrackingDto>(trackingDto, "Queue tracking retrieved successfully.", 200);
+        }
+
+        private async Task CreateNotificationAsync(string userId, string message)
+        {
+            if (string.IsNullOrEmpty(userId)) return;
+
+            var notification = new Notification
+            {
+                UserId = userId,
+                Message = message,
+                CreatedAt = DateTime.UtcNow,
+                IsRead = false
+            };
+
+            await _context.Notifications.AddAsync(notification);
+            await _hubContext.Clients.Group($"user_{userId}")
+                .SendAsync("ReceiveNotification", notification);
+
+            try
+            {
+                var user = await _context.Users.FindAsync(userId);
+                if (user != null && !string.IsNullOrEmpty(user.Email))
+                {
+                    string subject = "إشعار جديد من مستشفى Full Health";
+                    string websiteUrl = "https://hospital-syetem.vercel.app/";
+
+                    string htmlBody = $@"
+                <div dir='rtl' style='font-family: Arial, sans-serif; padding: 20px; border: 1px solid #ddd; border-radius: 8px; background-color: #f9f9f9;'>
+                    <h2 style='color: #2c3e50; text-align: center;'>مستشفى Full Health</h2>
+                    <hr style='border: none; border-top: 1px solid #ddd; margin-bottom: 20px;' />
+                    
+                    <p>مرحباً <b>{user.FullName ?? user.UserName ?? "عزيزنا المريض"}</b>،</p>
+                    <p style='font-size: 16px; color: #333;'>{message}</p>
+                    
+                    <div style='text-align: center; margin: 30px 0;'>
+                        <a href='{websiteUrl}' style='background-color: #007bff; color: white; padding: 12px 25px; text-decoration: none; border-radius: 5px; font-size: 16px; font-weight: bold; display: inline-block;'>
+                            الانتقال إلى المنصة
+                        </a>
+                    </div>
+                    
+                    <p style='color: #555; font-size: 14px;'>أو يمكنك نسخ الرابط التالي ولصقه في متصفحك:</p>
+                    <p style='word-break: break-all; color: #007bff; font-size: 12px;'>{websiteUrl}</p>
+                    
+                    <hr style='border: none; border-top: 1px solid #eee; margin-top: 20px;' />
+                    <p style='font-size: 12px; color: #888; text-align: center;'>هذه رسالة تلقائية من مستشفى Full Health، يرجى عدم الرد مباشرة على هذا البريد.</p>
+                </div>";
+
+                    await _emailService.SendEmailAsync(user.Email, subject, htmlBody);
+                }
+            }
+            catch (Exception)
+            {
+                // تجاهل خطأ الإيميل لتجنب تعطيل الخدمة الأساسية للطابور
+            }
         }
     }
 }

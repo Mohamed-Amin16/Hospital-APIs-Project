@@ -6,7 +6,9 @@ using Domain.Common;
 using Domain.Entities;
 using Domain.Enums;
 using Infrastructure.Data;
+using Infrastructure.Hubs;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 
 namespace Infrastructure.Services
@@ -17,12 +19,16 @@ namespace Infrastructure.Services
         private readonly IDocumentService _documentService;
 
         private readonly UserManager<User> _userManager;
-
-        public LabService(ApplicationDbContext context, IDocumentService documentService, UserManager<User> UserManager)
+        private readonly IHubContext<QueueHub> _hubContext;
+        private readonly IEmailSservicee _emailService;
+        public LabService(ApplicationDbContext context, IDocumentService documentService, UserManager<User> UserManager
+          , IHubContext<QueueHub> hubContext, IEmailSservicee emailService)
         {
             _context = context;
             _documentService = documentService;
             _userManager = UserManager;
+            _emailService = emailService;
+            _hubContext = hubContext;
         }
 
         public async Task<ApiResponse<LabTestDto>> CreateTestAsync(CreateLabTestDto dto)
@@ -274,7 +280,12 @@ namespace Infrastructure.Services
 
         public async Task<ApiResponse<bool>> SubmitResultAsync(int requestId, SubmitLabResultDto dto)
         {
-            var request = await _context.LabRequest.FindAsync(requestId);
+            var request = await _context.LabRequest
+         .Include(r => r.LabTest)
+                .Include(r => r.Visit)
+             .ThenInclude(v => v.Patient)
+                 .ThenInclude(p => p.User)
+         .FirstOrDefaultAsync(r => r.Id == requestId);
             if (request == null)
             {
                 return new ApiResponse<bool>(false, "Lab request not found.", 404, false);
@@ -325,7 +336,45 @@ namespace Infrastructure.Services
 
             _context.LabRequest.Update(request);
             await _context.SaveChangesAsync();
+            var patientUser = request.Visit?.Patient?.User;
+            if (patientUser != null)
+            {
+                string testName = request.LabTest?.Name ?? "التحليل المطلوب";
+                string message = $"تم رفع نتيجة تحليل ({testName}) الخاص بك بنجاح. يمكنك الاطلاع على النتيجة والتقرير الآن.";
 
+                // 1. إنشاء الحفظ والاشعار اللحظي عبر SignalR
+                await CreateNotificationAsync(patientUser.Id, message);
+
+                // 2. إرسال الإيميل للمريض مع زر الانتقال للمنصة
+                if (!string.IsNullOrEmpty(patientUser.Email))
+                {
+                    string websiteUrl = "https://hospital-syetem.vercel.app/";
+                    string emailSubject = $"جاهزية نتيجة التحاليل الطبية: {testName}";
+
+                    string htmlBody = $@"
+            <div dir='rtl' style='font-family: Arial, sans-serif; padding: 20px; border: 1px solid #ddd; border-radius: 8px; background-color: #f9f9f9;'>
+                <h2 style='color: #2c3e50; text-align: center;'>مستشفى Full Health</h2>
+                <hr style='border: none; border-top: 1px solid #ddd; margin-bottom: 20px;' />
+                
+                <p>مرحباً <b>{patientUser.FullName ?? "عزيزنا المريض"}</b>،</p>
+                <p style='font-size: 16px; color: #333;'>{message}</p>
+                
+                <div style='text-align: center; margin: 30px 0;'>
+                    <a href='{websiteUrl}' style='background-color: #007bff; color: white; padding: 12px 25px; text-decoration: none; border-radius: 5px; font-size: 16px; font-weight: bold; display: inline-block;'>
+                        عرض النتيجة على المنصة
+                    </a>
+                </div>
+                
+                <p style='color: #555; font-size: 14px;'>أو يمكنك نسخ الرابط التالي ولصقه في متصفحك:</p>
+                <p style='word-break: break-all; color: #007bff; font-size: 12px;'>{websiteUrl}</p>
+                
+                <hr style='border: none; border-top: 1px solid #eee; margin-top: 20px;' />
+                <p style='font-size: 12px; color: #888; text-align: center;'>هذه رسالة تلقائية من مستشفى Full Health، يرجى عدم الرد مباشرة على هذا البريد.</p>
+            </div>";
+
+                    await _emailService.SendEmailAsync(patientUser.Email, emailSubject, htmlBody);
+                }
+            }
             return new ApiResponse<bool>(true, "Lab result submitted successfully.", 200);
         }
         public async Task<ApiResponse<List<PatientLabRequestsDto>>> GetAllLabRequestsByPatientIdAsync(int patientId)
@@ -397,5 +446,24 @@ namespace Infrastructure.Services
 
             return new ApiResponse<PatientLabRequestsDto>(latestLab, "Latest lab result retrieved successfully.", 200);
         }
+
+        private async Task CreateNotificationAsync(string userId, string message)
+        {
+            if (string.IsNullOrEmpty(userId)) return;
+
+            var notification = new Notification
+            {
+                UserId = userId,
+                Message = message,
+                CreatedAt = DateTime.UtcNow,
+                IsRead = false
+            };
+
+            await _context.Notifications.AddAsync(notification);
+            await _context.SaveChangesAsync();
+            await _hubContext.Clients.Group($"user_{userId}")
+        .SendAsync("ReceiveNotification", notification);
+        }
+
     }
 }

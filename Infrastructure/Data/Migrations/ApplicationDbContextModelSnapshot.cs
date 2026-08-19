@@ -30,8 +30,8 @@ namespace Infrastructure.Data.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
-                    b.Property<TimeSpan?>("ActualStartTime")
-                        .HasColumnType("time");
+                    b.Property<DateTime?>("ActualStartTime")
+                        .HasColumnType("datetime2");
 
                     b.Property<DateOnly>("AppointmentDate")
                         .HasColumnType("date");
@@ -53,8 +53,8 @@ namespace Infrastructure.Data.Migrations
                     b.Property<int>("DoctorScheduleId")
                         .HasColumnType("int");
 
-                    b.Property<TimeSpan>("ExpectedStartTime")
-                        .HasColumnType("time");
+                    b.Property<DateTime>("ExpectedStartTime")
+                        .HasColumnType("datetime2");
 
                     b.Property<int>("PatientId")
                         .HasColumnType("int");
@@ -71,8 +71,8 @@ namespace Infrastructure.Data.Migrations
                     b.Property<int>("QueuePosition")
                         .HasColumnType("int");
 
-                    b.Property<TimeSpan>("ScheduledTime")
-                        .HasColumnType("time");
+                    b.Property<DateTime>("ScheduledTime")
+                        .HasColumnType("datetime2");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -189,8 +189,8 @@ namespace Infrastructure.Data.Migrations
                     b.Property<int>("DoctorId")
                         .HasColumnType("int");
 
-                    b.Property<TimeSpan>("EndTime")
-                        .HasColumnType("time");
+                    b.Property<DateTime>("EndTime")
+                        .HasColumnType("datetime2");
 
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
@@ -204,8 +204,8 @@ namespace Infrastructure.Data.Migrations
                     b.Property<int>("SlotDuration")
                         .HasColumnType("int");
 
-                    b.Property<TimeSpan>("StartTime")
-                        .HasColumnType("time");
+                    b.Property<DateTime>("StartTime")
+                        .HasColumnType("datetime2");
 
                     b.HasKey("Id");
 
@@ -373,6 +373,36 @@ namespace Infrastructure.Data.Migrations
                     b.ToTable("Medicines");
                 });
 
+            modelBuilder.Entity("Domain.Entities.Notification", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsRead")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Message")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(450)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("Notifications");
+                });
+
             modelBuilder.Entity("Domain.Entities.Patient", b =>
                 {
                     b.Property<int>("Id")
@@ -519,6 +549,9 @@ namespace Infrastructure.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("int")
                         .HasDefaultValue(1);
+
+                    b.Property<decimal>("UnitPrice")
+                        .HasColumnType("decimal(18,2)");
 
                     b.HasKey("Id");
 
@@ -983,6 +1016,17 @@ namespace Infrastructure.Data.Migrations
                     b.Navigation("Visit");
                 });
 
+            modelBuilder.Entity("Domain.Entities.Notification", b =>
+                {
+                    b.HasOne("Domain.Entities.User", "User")
+                        .WithMany("Notifications")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("Domain.Entities.Patient", b =>
                 {
                     b.HasOne("Domain.Entities.User", "User")
@@ -1195,6 +1239,8 @@ namespace Infrastructure.Data.Migrations
                     b.Navigation("Doctor");
 
                     b.Navigation("Employee");
+
+                    b.Navigation("Notifications");
 
                     b.Navigation("Patient");
                 });

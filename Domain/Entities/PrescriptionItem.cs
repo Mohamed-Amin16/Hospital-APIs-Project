@@ -17,5 +17,8 @@ namespace Domain.Entities
         public Duration Duration { get; set; }               // المدة كـ Enum
         public Instruction Instruction { get; set; }         // التعليمات كـ Enum
         public int Quantity { get; set; } = 1;               // عدد العلب
+
+        public decimal UnitPrice { get; set; }
+        public decimal TotalPrice => Quantity * UnitPrice;
     }
 }

@@ -19,7 +19,6 @@ namespace Infrastructure.Services
             _mapper = mapper;
         }
 
-        // 1️⃣ إنشاء ميعاد جديد مع منع التداخل
         public async Task<ApiResponse<DoctorScheduleDto>> CreateAsync(CreateDoctorScheduleDto dto)
         {
             var doctorExists = await _context.Doctors.AnyAsync(d => d.Id == dto.DoctorId);
@@ -33,13 +32,20 @@ namespace Infrastructure.Services
                 return new ApiResponse<DoctorScheduleDto>(null, "Start time must be before end time.", 400, false);
             }
 
+            var startDateTime = new DateTime(
+                dto.ScheduleDate.Year, dto.ScheduleDate.Month, dto.ScheduleDate.Day,
+                dto.StartTime.Hour, dto.StartTime.Minute, 0, DateTimeKind.Utc);
+
+            var endDateTime = new DateTime(
+                dto.ScheduleDate.Year, dto.ScheduleDate.Month, dto.ScheduleDate.Day,
+                dto.EndTime.Hour, dto.EndTime.Minute, 0, DateTimeKind.Utc);
 
             var isOverlapping = await _context.DoctorSchedules
                 .AnyAsync(s => s.DoctorId == dto.DoctorId
                             && s.ScheduleDate == dto.ScheduleDate
                             && s.IsActive
-                            && dto.StartTime < s.EndTime
-                            && dto.EndTime > s.StartTime);
+                            && startDateTime < s.EndTime
+                            && endDateTime > s.StartTime);
 
             if (isOverlapping)
             {
@@ -58,6 +64,9 @@ namespace Infrastructure.Services
             string dayName = tempDateTime.ToString("dddd");
 
             var schedule = _mapper.Map<DoctorSchedule>(dto);
+
+            schedule.StartTime = startDateTime;
+            schedule.EndTime = endDateTime;
             schedule.MaxPatients = maxPatients;
             schedule.DayName = dayName;
             schedule.IsActive = true;
@@ -72,7 +81,6 @@ namespace Infrastructure.Services
             var resultDto = _mapper.Map<DoctorScheduleDto>(savedSchedule);
             return new ApiResponse<DoctorScheduleDto>(resultDto, "Doctor schedule created successfully.", 201);
         }
-
         public async Task<ApiResponse<List<DoctorScheduleDto>>> GetAllAsync(DoctorScheduleFilterDto filter)
         {
             var query = _context.DoctorSchedules
@@ -91,8 +99,8 @@ namespace Infrastructure.Services
 
             if (filter.UpcomingOnly)
             {
-                var today = DateOnly.FromDateTime(DateTime.UtcNow);
-                query = query.Where(s => s.ScheduleDate >= today && s.IsActive == true);
+                var now = DateTime.UtcNow;
+                query = query.Where(s => s.StartTime >= now && s.IsActive == true);
             }
             query = query.OrderBy(s => s.ScheduleDate).ThenBy(s => s.StartTime);
 
@@ -130,7 +138,7 @@ namespace Infrastructure.Services
                 return new ApiResponse<List<DoctorAvailableSlotsDto>>(null, $"Doctor with ID {doctorId} does not exist.", 404, false);
             }
             var currentDate = DateOnly.FromDateTime(DateTime.UtcNow);
-            
+
             var currentYear = currentDate.Year;
 
             var slots = await _context.DoctorSchedules
@@ -141,6 +149,7 @@ namespace Infrastructure.Services
                          && s.IsActive == true
                          && s.ScheduleDate >= currentDate)
                 .OrderBy(s => s.ScheduleDate)
+                .ThenBy(s => s.StartTime) 
                 .Select(s => new DoctorAvailableSlotsDto
                 {
                     ScheduleId = s.Id,
@@ -162,8 +171,9 @@ namespace Infrastructure.Services
             {
                 return new ApiResponse<List<DoctorDaySlotsDto>>(null, $"Doctor with ID {doctorId} does not exist.", 404, false);
             }
+
             var currentDate = DateOnly.FromDateTime(DateTime.UtcNow);
-            var currentTime = TimeOnly.FromDateTime(DateTime.UtcNow);
+            var currentDateTimeUtc = DateTime.UtcNow;
 
             if (date < currentDate)
             {
@@ -176,10 +186,9 @@ namespace Infrastructure.Services
                          && s.ScheduleDate == date
                          && s.IsActive == true);
 
-            var currentTimeSpan = currentTime.ToTimeSpan();
             if (date == currentDate)
             {
-                query = query.Where(s => s.EndTime > currentTimeSpan);
+                query = query.Where(s => s.EndTime > currentDateTimeUtc);
             }
 
             var slots = await query
@@ -199,7 +208,6 @@ namespace Infrastructure.Services
 
             return new ApiResponse<List<DoctorDaySlotsDto>>(slots, $"Upcoming slots retrieved successfully for Doctor {doctorId} on {date}.", 200);
         }
-        // 2️⃣ تعديل ميعاد مع منع التداخل مع المواعيد الأخرى (باستثناء الميعاد الحالي نفسه)
         public async Task<ApiResponse<DoctorScheduleDto>> UpdateAsync(int id, UpdateDoctorScheduleDto dto)
         {
             var schedule = await _context.DoctorSchedules
@@ -211,19 +219,23 @@ namespace Infrastructure.Services
                 return new ApiResponse<DoctorScheduleDto>(null, "Schedule not found.", 404, false);
             }
 
-            if (dto.StartTime >= dto.EndTime)
+            var startTimeUtc = dto.StartTime.ToUniversalTime();
+            var endTimeUtc = dto.EndTime.ToUniversalTime();
+
+            if (startTimeUtc >= endTimeUtc)
             {
                 return new ApiResponse<DoctorScheduleDto>(null, "Start time must be before end time.", 400, false);
             }
 
-            // 👈 التحقق من التداخل مع استثناء الميعاد الحالي (s.Id != id) لكي لا يتعارض مع نفسه أثناء التعديل
+            var scheduleDate = DateOnly.FromDateTime(startTimeUtc);
+
             var isOverlapping = await _context.DoctorSchedules
                 .AnyAsync(s => s.DoctorId == schedule.DoctorId
-                            && s.ScheduleDate == dto.ScheduleDate
-                            && s.Id != id // استثناء السجل الحالي
+                            && s.ScheduleDate == scheduleDate
+                            && s.Id != id
                             && s.IsActive
-                            && dto.StartTime < s.EndTime
-                            && dto.EndTime > s.StartTime);
+                            && startTimeUtc < s.EndTime
+                            && endTimeUtc > s.StartTime);
 
             if (isOverlapping)
             {
@@ -231,6 +243,10 @@ namespace Infrastructure.Services
             }
 
             _mapper.Map(dto, schedule);
+
+            schedule.StartTime = startTimeUtc;
+            schedule.EndTime = endTimeUtc;
+            schedule.ScheduleDate = scheduleDate;
 
             var totalDuration = (schedule.EndTime - schedule.StartTime).TotalMinutes;
             int maxPatients = (int)(totalDuration / schedule.SlotDuration);
@@ -241,8 +257,7 @@ namespace Infrastructure.Services
             }
             schedule.MaxPatients = maxPatients;
 
-            var tempDateTime = schedule.ScheduleDate.ToDateTime(TimeOnly.MinValue);
-            schedule.DayName = tempDateTime.ToString("dddd");
+            schedule.DayName = startTimeUtc.ToString("dddd");
 
             _context.DoctorSchedules.Update(schedule);
             await _context.SaveChangesAsync();
@@ -253,10 +268,18 @@ namespace Infrastructure.Services
 
         public async Task<ApiResponse<bool>> DeleteAsync(int id)
         {
-            var schedule = await _context.DoctorSchedules.FindAsync(id);
+            var schedule = await _context.DoctorSchedules
+                .Include(s => s.Appointments)
+                .FirstOrDefaultAsync(s => s.Id == id);
+
             if (schedule == null)
             {
-                return new ApiResponse<bool>(false, "Schedule not found.", 404);
+                return new ApiResponse<bool>(false, "Schedule not found.", 404, false);
+            }
+
+            if (schedule.Appointments != null && schedule.Appointments.Any())
+            {
+                return new ApiResponse<bool>(false, "Cannot delete this schedule because it has associated appointments. Please cancel the appointments first.", 400, false);
             }
 
             _context.DoctorSchedules.Remove(schedule);

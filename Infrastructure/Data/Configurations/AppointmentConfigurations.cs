@@ -28,10 +28,9 @@ namespace Infrastructure.Data.Configurations
 
             builder.Property(a => a.QueueNumber).IsRequired();
             builder.Property(a => a.AppointmentDate).IsRequired();
-            builder.Property(a => a.ScheduledTime).HasColumnType("time").IsRequired();
-            builder.Property(a => a.ExpectedStartTime).HasColumnType("time").IsRequired();
-            builder.Property(a => a.ActualStartTime).HasColumnType("time");
-
+            builder.Property(a => a.ScheduledTime).IsRequired();
+            builder.Property(a => a.ExpectedStartTime).IsRequired();
+            builder.Property(a => a.ActualStartTime);
             builder.HasOne(a => a.Patient)
                    .WithMany(p => p.Appointments)
                    .HasForeignKey(a => a.PatientId)
@@ -56,10 +55,6 @@ namespace Infrastructure.Data.Configurations
                    .HasColumnType("decimal(18,2)")
                    .IsRequired();
 
-            builder.HasOne(a => a.Visit)
-                .WithOne(v => v.Appointment)
-                .HasForeignKey<Visit>(v => v.AppointmentId)
-                .OnDelete(DeleteBehavior.Cascade);
         }
     }
 }

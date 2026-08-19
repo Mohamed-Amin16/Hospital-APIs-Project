@@ -17,9 +17,9 @@ namespace Application.DTOs.Appointment
         public string? DoctorName { get; set; }
 
         public DateOnly AppointmentDate { get; set; }
-        public TimeSpan ScheduledTime { get; set; }
-        public TimeSpan ExpectedStartTime { get; set; }
-        public TimeSpan? ActualStartTime { get; set; }
+        public DateTime ScheduledTime { get; set; }
+        public DateTime ExpectedStartTime { get; set; }
+        public DateTime? ActualStartTime { get; set; }
         public int QueueNumber { get; set; }
         public int QueuePosition { get; set; }
 

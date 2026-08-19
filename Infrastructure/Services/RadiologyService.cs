@@ -5,7 +5,9 @@ using Domain.Common;
 using Domain.Entities;
 using Domain.Enums;
 using Infrastructure.Data;
+using Infrastructure.Hubs;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 
 namespace Infrastructure.Services
@@ -14,14 +16,19 @@ namespace Infrastructure.Services
     {
         private readonly ApplicationDbContext _context;
         private readonly IDocumentService _documentService;
-
+        private readonly IEmailSservicee _emailService;
         private readonly UserManager<User> _userManager;
+        private readonly IHubContext<QueueHub> _hubContext;
 
-        public RadiologyService(ApplicationDbContext context, IDocumentService documentService, UserManager<User> UserManager)
+        public RadiologyService(ApplicationDbContext context, IDocumentService documentService, UserManager<User> UserManager
+            , IHubContext<QueueHub> hubContext, IEmailSservicee emailService)
         {
             _context = context;
             _documentService = documentService;
             _userManager = UserManager;
+
+            _hubContext = hubContext;
+            _emailService = emailService;
         }
         public async Task<ApiResponse<RadiologyTestDto>> CreateTestAsync(CreateRadiologyTestDto dto)
         {
@@ -181,7 +188,12 @@ namespace Infrastructure.Services
 
         public async Task<ApiResponse<bool>> SubmitResultAsync(int requestId, SubmitRadiologyResultDto dto)
         {
-            var request = await _context.RadiologyRequests.FindAsync(requestId);
+            var request = await _context.RadiologyRequests
+                .Include(r => r.RadiologyTest)
+         .Include(r => r.Visit)
+             .ThenInclude(v => v.Patient)
+                 .ThenInclude(p => p.User)
+         .FirstOrDefaultAsync(r => r.Id == requestId);
             if (request == null)
             {
                 return new ApiResponse<bool>(false, "Radiology request not found.", 404, false);
@@ -228,7 +240,46 @@ namespace Infrastructure.Services
 
             _context.RadiologyRequests.Update(request);
             await _context.SaveChangesAsync();
+            var patientUser = request.Visit?.Patient?.User;
 
+
+            if (patientUser != null)
+            {
+                string testName = request.RadiologyTest?.Name ?? "الأشعة المطلوبة";
+                string message = $"تم رفع نتيجة فحص الأشعة ({testName}) الخاصة بك بنجاح. يمكنك الاطلاع على التقرير والصور الآن.";
+
+                await CreateNotificationAsync(patientUser.Id, message);
+
+                if (!string.IsNullOrEmpty(patientUser.Email))
+                {
+                    string websiteUrl = "https://hospital-syetem.vercel.app/";
+                    string emailSubject = $"جاهزية نتيجة فحص الأشعة: {testName}";
+
+                    string htmlBody = $@"
+            <div dir='rtl' style='font-family: Arial, sans-serif; padding: 20px; border: 1px solid #ddd; border-radius: 8px; background-color: #f9f9f9;'>
+                <h2 style='color: #2c3e50; text-align: center;'>مستشفى Full Health</h2>
+                <hr style='border: none; border-top: 1px solid #ddd; margin-bottom: 20px;' />
+                
+                <p>مرحباً <b>{patientUser.FullName ?? "عزيزنا المريض"}</b>،</p>
+                <p style='font-size: 16px; color: #333;'>{message}</p>
+                <p>يمكنك تسجيل الدخول إلى حسابك الشخصي في المنصة للاطلاع على صور وفيديوهات الفحص والتقرير التفصيلي.</p>
+                
+                <div style='text-align: center; margin: 30px 0;'>
+                    <a href='{websiteUrl}' style='background-color: #007bff; color: white; padding: 12px 25px; text-decoration: none; border-radius: 5px; font-size: 16px; font-weight: bold; display: inline-block;'>
+                        عرض النتيجة والتقرير على المنصة
+                    </a>
+                </div>
+                
+                <p style='color: #555; font-size: 14px;'>أو يمكنك نسخ الرابط التالي ولصقه في متصفحك:</p>
+                <p style='word-break: break-all; color: #007bff; font-size: 12px;'>{websiteUrl}</p>
+                
+                <hr style='border: none; border-top: 1px solid #eee; margin-top: 20px;' />
+                <p style='font-size: 12px; color: #888; text-align: center;'>هذه رسالة تلقائية من مستشفى Full Health، يرجى عدم الرد مباشرة على هذا البريد.</p>
+            </div>";
+
+                    await _emailService.SendEmailAsync(patientUser.Email, emailSubject, htmlBody);
+                }
+            }
             return new ApiResponse<bool>(true, "Radiology report submitted successfully.", 200);
         }
 
@@ -356,5 +407,25 @@ namespace Infrastructure.Services
 
             return new ApiResponse<PatientRadiologyRequestsDto>(latestRadiology, "Latest radiology result retrieved successfully.", 200);
         }
+        private async Task CreateNotificationAsync(string userId, string message)
+        {
+            if (string.IsNullOrEmpty(userId)) return;
+
+            var notification = new Notification
+            {
+                UserId = userId,
+                Message = message,
+                CreatedAt = DateTime.UtcNow,
+                IsRead = false
+            };
+
+            await _context.Notifications.AddAsync(notification);
+            await _context.SaveChangesAsync();
+            await _hubContext.Clients.Group($"user_{userId}")
+        .SendAsync("ReceiveNotification", notification);
+        }
+
+
+
     }
 }

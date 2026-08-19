@@ -93,12 +93,8 @@ namespace Infrastructure.Services
 
             int newQueuePosition =
                 lastQueuePosition + 1;
-
-            TimeSpan calculatedExpectedTime =
-                schedule.StartTime.Add(
-                    TimeSpan.FromMinutes(
-                        (newQueuePosition - 1) *
-                        schedule.SlotDuration));
+            DateTime calculatedExpectedTime =
+                      schedule.StartTime.AddMinutes((newQueuePosition - 1) * schedule.SlotDuration);
 
             decimal appointmentFee = schedule.Doctor?.ConsultationFee
                                           ?? schedule.Doctor?.Clinic?.DefaultPrice
@@ -180,7 +176,7 @@ namespace Infrastructure.Services
 
             var appointments = await query
                 .OrderByDescending(a => a.AppointmentDate)
-                .ThenBy(a => a.QueueNumber)
+                .ThenBy(a => a.ExpectedStartTime)
                 .Skip((specParams.PageIndex - 1) * specParams.PageSize)
                 .Take(specParams.PageSize)
                 .ToListAsync();
@@ -232,17 +228,17 @@ namespace Infrastructure.Services
 
         public async Task<ApiResponse<AppointmentDto>> CreateAppointmentByEmployeeAsync(CreateAppointmentByEmployeeDto dto)
         {
-            using var transaction =await _context.Database.BeginTransactionAsync();
+            using var transaction = await _context.Database.BeginTransactionAsync();
 
             try
             {
                 var employee = await _context.Employees
                     .Include(e => e.User)
-                    .FirstOrDefaultAsync(e =>e.Id == dto.CreatedByEmployeeId);
+                    .FirstOrDefaultAsync(e => e.Id == dto.CreatedByEmployeeId);
 
                 if (employee == null)
                 {
-                    return new ApiResponse<AppointmentDto>("The specified employee does not exist.",404);
+                    return new ApiResponse<AppointmentDto>("The specified employee does not exist.", 404);
                 }
 
                 var schedule = await _context.DoctorSchedules
@@ -262,11 +258,11 @@ namespace Infrastructure.Services
                         404);
                 }
 
-                int currentBookingsCount =schedule.Appointments.Count();
+                int currentBookingsCount = schedule.Appointments.Count();
 
                 if (currentBookingsCount >= schedule.MaxPatients)
                 {
-                    return new ApiResponse<AppointmentDto>("This schedule slot is fully booked.",400);
+                    return new ApiResponse<AppointmentDto>("This schedule slot is fully booked.", 400);
                 }
 
                 var patient = await _context.Patients
@@ -286,16 +282,14 @@ namespace Infrastructure.Services
                         EmailConfirmed = true
                     };
 
-                    var result =await _userManager.CreateAsync(newUser,"Patient@12345");
+                    var result = await _userManager.CreateAsync(newUser, "Patient@12345");
 
                     if (!result.Succeeded)
                     {
-                        var errors = string.Join(", ",result.Errors.Select(e => e.Description));
-
-                        return new ApiResponse<AppointmentDto>(errors,400);
+                        var errors = string.Join(", ", result.Errors.Select(e => e.Description));
+                        return new ApiResponse<AppointmentDto>(errors, 400);
                     }
 
-                    
                     patient = new Patient
                     {
                         UserId = newUser.Id
@@ -303,13 +297,10 @@ namespace Infrastructure.Services
 
                     if (!await _roleManager.RoleExistsAsync("Patient"))
                     {
-                        await _roleManager.CreateAsync(
-                            new IdentityRole("Patient"));
+                        await _roleManager.CreateAsync(new IdentityRole("Patient"));
                     }
 
-                    await _userManager.AddToRoleAsync(
-                        newUser,
-                        "Patient");
+                    await _userManager.AddToRoleAsync(newUser, "Patient");
 
                     await _context.Patients.AddAsync(patient);
                     await _context.SaveChangesAsync();
@@ -319,10 +310,8 @@ namespace Infrastructure.Services
 
                 var hasExistingAppointment =
                     await _context.Appointments.AnyAsync(a =>
-                        a.DoctorScheduleId ==
-                            dto.DoctorScheduleId &&
-                        a.PatientId ==
-                            patient.Id);
+                        a.DoctorScheduleId == dto.DoctorScheduleId &&
+                        a.PatientId == patient.Id);
 
                 if (hasExistingAppointment)
                 {
@@ -333,36 +322,23 @@ namespace Infrastructure.Services
 
                 int lastBookingNumber =
                     await _context.Appointments
-                        .Where(a =>
-                            a.DoctorScheduleId ==
-                            dto.DoctorScheduleId)
-                        .MaxAsync(a =>
-                            (int?)a.QueueNumber) ?? 0;
+                        .Where(a => a.DoctorScheduleId == dto.DoctorScheduleId)
+                        .MaxAsync(a => (int?)a.QueueNumber) ?? 0;
 
-                int newBookingNumber =
-                    lastBookingNumber + 1;
+                int newBookingNumber = lastBookingNumber + 1;
 
                 int lastQueuePosition =
                     await _context.Appointments
-                        .Where(a =>a.DoctorScheduleId ==dto.DoctorScheduleId &&
+                        .Where(a => a.DoctorScheduleId == dto.DoctorScheduleId &&
+                                    a.Status != AppointmentStatus.Cancelled &&
+                                    a.Status != AppointmentStatus.Completed)
+                        .MaxAsync(a => (int?)a.QueuePosition) ?? 0;
 
-                            a.Status !=
-                            AppointmentStatus.Cancelled &&
+                int newQueuePosition = lastQueuePosition + 1;
 
-                            a.Status !=
-                            AppointmentStatus.Completed)
-                        .MaxAsync(a =>
-                            (int?)a.QueuePosition) ?? 0;
-
-                int newQueuePosition =
-                    lastQueuePosition + 1;
-
-                TimeSpan calculatedExpectedTime =
-                    schedule.StartTime.Add(
-                        TimeSpan.FromMinutes(
-                            (newQueuePosition - 1) *
-                            schedule.SlotDuration));
-
+                // 👈 التعديل الأول: استخدام AddMinutes المباشرة مع الـ DateTime UTC
+                DateTime calculatedExpectedTime =
+                    schedule.StartTime.AddMinutes((newQueuePosition - 1) * schedule.SlotDuration);
 
                 decimal appointmentFee = schedule.Doctor?.ConsultationFee
                                    ?? schedule.Doctor?.Clinic?.DefaultPrice
@@ -371,22 +347,21 @@ namespace Infrastructure.Services
                 var appointment = new Appointment
                 {
                     PatientId = patient.Id,
-                    DoctorScheduleId =schedule.Id,
-                    AppointmentDate =schedule.ScheduleDate,
-                    ScheduledTime =schedule.StartTime,
-                    ExpectedStartTime =calculatedExpectedTime,
-                    QueueNumber =newBookingNumber,
-                    QueuePosition =newQueuePosition,
-                    Status =AppointmentStatus.Confirmed,
-                    PatientNotes =dto.PatientNotes,
-                    CreatedAt =DateTime.UtcNow,
-                    CreatedBy =CreatedByRole.Employee,
-                    CreatedByEmployeeId =dto.CreatedByEmployeeId
+                    DoctorScheduleId = schedule.Id,
+                    AppointmentDate = schedule.ScheduleDate,
+                    ScheduledTime = schedule.StartTime, // (أو DateTime.UtcNow لو حابب وقت الحجز الفعلي)
+                    ExpectedStartTime = calculatedExpectedTime, // DateTime UTC المتوقع لبدء الكشف
+                    QueueNumber = newBookingNumber,
+                    QueuePosition = newQueuePosition,
+                    Status = AppointmentStatus.Confirmed,
+                    Price = appointmentFee, // لا تنسَ تعيين الـ Price لو كانت مفقودة هنا
+                    PatientNotes = dto.PatientNotes,
+                    CreatedAt = DateTime.UtcNow,
+                    CreatedBy = CreatedByRole.Employee,
+                    CreatedByEmployeeId = dto.CreatedByEmployeeId
                 };
 
-                await _context.Appointments.AddAsync(
-                    appointment);
-
+                await _context.Appointments.AddAsync(appointment);
                 await _context.SaveChangesAsync();
 
                 await transaction.CommitAsync();
@@ -411,13 +386,9 @@ namespace Infrastructure.Services
                 return new ApiResponse<AppointmentDto>(innerMessage, 500);
             }
         }
-
-
-        public async Task<ApiResponse<bool>> DeleteAppointmentAsync(
-            int appointmentId)
+        public async Task<ApiResponse<bool>> DeleteAppointmentAsync(int appointmentId)
         {
-            using var transaction =
-                await _context.Database.BeginTransactionAsync();
+            using var transaction = await _context.Database.BeginTransactionAsync();
 
             try
             {
@@ -425,95 +396,58 @@ namespace Infrastructure.Services
                     await _context.Appointments
                         .Include(a => a.DoctorSchedule)
                         .Include(a => a.Visit)
-                        .FirstOrDefaultAsync(a =>
-                            a.Id == appointmentId);
+                        .FirstOrDefaultAsync(a => a.Id == appointmentId);
 
                 if (appointmentToDelete == null)
                 {
-                    return new ApiResponse<bool>(
-                        "Appointment not found.",
-                        404);
+                    return new ApiResponse<bool>("Appointment not found.", 404);
                 }
 
                 if (appointmentToDelete.Visit != null)
                 {
-                    return new ApiResponse<bool>(
-                        "Cannot delete the appointment because it has an associated visit.",
-                        400);
+                    return new ApiResponse<bool>("Cannot delete the appointment because it has an associated visit.", 400);
                 }
+
                 if (appointmentToDelete.Status != AppointmentStatus.Confirmed)
                 {
-                    return new ApiResponse<bool>(
-                        "Only confirmed appointments can be deleted.",
-                        400);
+                    return new ApiResponse<bool>("Only confirmed appointments can be deleted.", 400);
                 }
 
-
-                int deletedQueuePosition =
-                    appointmentToDelete.QueuePosition;
-
-                int scheduleId =
-                    appointmentToDelete.DoctorScheduleId;
-
-                int slotDuration =
-                    appointmentToDelete
-                        .DoctorSchedule
-                        .SlotDuration;
+                int deletedQueuePosition = appointmentToDelete.QueuePosition;
+                int scheduleId = appointmentToDelete.DoctorScheduleId;
+                int slotDuration = appointmentToDelete.DoctorSchedule.SlotDuration;
 
                 _context.Appointments.Remove(appointmentToDelete);
 
-
                 var subsequentAppointments =
                     await _context.Appointments
-                        .Where(a =>
-                            a.DoctorScheduleId ==
-                                scheduleId &&
-
-                            a.QueuePosition >
-                                deletedQueuePosition &&
-
-                            a.Status !=
-                                AppointmentStatus.Cancelled &&
-
-                            a.Status !=
-                                AppointmentStatus.Completed)
-                        .OrderBy(a =>
-                            a.QueuePosition)
+                        .Where(a => a.DoctorScheduleId == scheduleId &&
+                                    a.QueuePosition > deletedQueuePosition &&
+                                    a.Status != AppointmentStatus.Cancelled &&
+                                    a.Status != AppointmentStatus.Completed)
+                        .OrderBy(a => a.QueuePosition)
                         .ToListAsync();
 
-
-                foreach (var nextAppointment
-                    in subsequentAppointments)
+                foreach (var nextAppointment in subsequentAppointments)
                 {
                     nextAppointment.QueuePosition--;
 
-                    nextAppointment.ExpectedStartTime =
-                        nextAppointment
-                            .ExpectedStartTime
-                            .Subtract(
-                                TimeSpan.FromMinutes(
-                                    slotDuration));
+                    // 👈 التعديل الأول: استخدام AddMinutes بدلاً من TimeSpan.Subtract لأنها DateTime UTC
+                    nextAppointment.ExpectedStartTime = nextAppointment.ExpectedStartTime.AddMinutes(-slotDuration);
                 }
 
-
                 await _context.SaveChangesAsync();
-
                 await transaction.CommitAsync();
 
-                return new ApiResponse<bool>(
-                    true,
-                    "Appointment deleted and queue re-indexed successfully.",
-                    200);
+                return new ApiResponse<bool>(true, "Appointment deleted and queue re-indexed successfully.", 200);
             }
             catch (Exception ex)
             {
                 await transaction.RollbackAsync();
-
-                return new ApiResponse<bool>(
-                    $"An error occurred while deleting the appointment: {ex.Message}",
-                    500);
+                return new ApiResponse<bool>($"An error occurred while deleting the appointment: {ex.Message}", 500);
             }
         }
+
         public async Task<ApiResponse<LatestAppointmentDetailsDto>> GetLatestAppointmentByPatientIdAsync(int patientId)
         {
             var patientExists = await _context.Patients.AnyAsync(p => p.Id == patientId);
@@ -523,7 +457,9 @@ namespace Infrastructure.Services
             }
 
             var currentDate = DateOnly.FromDateTime(DateTime.UtcNow);
-            var currentTime = DateTime.UtcNow.TimeOfDay;
+
+            // 👈 التعديل الثاني: استخدام DateTime.UtcNow بالكامل بدل TimeOfDay
+            var currentDateTimeUtc = DateTime.UtcNow;
 
             var upcomingAppointment = await _context.Appointments
                 .Include(a => a.Patient)
@@ -532,16 +468,16 @@ namespace Infrastructure.Services
                     .ThenInclude(s => s.Doctor)
                         .ThenInclude(d => d.User)
                 .Include(a => a.DoctorSchedule)
-                .ThenInclude(s => s.Doctor)
-                .ThenInclude(d => d.Clinic)
+                    .ThenInclude(s => s.Doctor)
+                        .ThenInclude(d => d.Clinic)
                 .Where(a => a.PatientId == patientId &&
-                a.Status != AppointmentStatus.Cancelled &&
-                a.Status != AppointmentStatus.Completed &&
-                (a.AppointmentDate > currentDate ||
-                (a.AppointmentDate == currentDate && a.ExpectedStartTime > currentTime)))
-                            .OrderBy(a => a.AppointmentDate)
-                                 .ThenBy(a => a.ExpectedStartTime)
-                 .FirstOrDefaultAsync();
+                            a.Status != AppointmentStatus.Cancelled &&
+                            a.Status != AppointmentStatus.Completed &&
+                            (a.AppointmentDate > currentDate ||
+                            (a.AppointmentDate == currentDate && a.ExpectedStartTime > currentDateTimeUtc))) // 👈 مقارنة DateTime UTC بـ DateTime UTC
+                .OrderBy(a => a.AppointmentDate)
+                .ThenBy(a => a.ExpectedStartTime)
+                .FirstOrDefaultAsync();
 
             if (upcomingAppointment == null)
             {
@@ -565,8 +501,7 @@ namespace Infrastructure.Services
             };
 
             return new ApiResponse<LatestAppointmentDetailsDto>(resultDto, "Upcoming appointment retrieved successfully.", 200);
-        }
-        // Helper Private Method to eliminate code duplication
+        }  // Helper Private Method to eliminate code duplication
         private static AppointmentDto MapToDto(Appointment appointment, string? patientName, string? doctorName, string? employeeName, int doctorId)
         {
             return new AppointmentDto

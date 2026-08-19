@@ -63,42 +63,87 @@ namespace API.Controllers
             var result = await _prescriptionService.GetDispenseDetailsAsync(id);
             return StatusCode(result.StatusCode, result);
         }
-        [HttpGet]
-        [ProducesResponseType(typeof(ApiResponse<Pagination<PrescriptionResponseDto>>), StatusCodes.Status200OK)]
-        public async Task<IActionResult> GetAll([FromQuery] PaginationParams param)
+
+        [HttpGet("{id}/preview")]
+        [ProducesResponseType(typeof(ApiResponse<PrescriptionPreviewDto>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ApiResponse<PrescriptionPreviewDto>), StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> GetPrescriptionPreview(int id)
         {
             try
             {
-                var result = await _prescriptionService.GetAllAsync(param);
+                var result = await _prescriptionService.GetPrescriptionPreview(id);
                 return StatusCode(result.StatusCode, result);
             }
             catch (Exception ex)
             {
-                return StatusCode(StatusCodes.Status500InternalServerError, new ApiResponse<Pagination<PrescriptionResponseDto>>(
-                    message: $"An error occurred while retrieving prescriptions: {ex.Message}",
-                    statusCode: 500
-                ));
+                return StatusCode(
+                    StatusCodes.Status500InternalServerError,
+                    new ApiResponse<PrescriptionPreviewDto>(
+                        message: $"An error occurred while retrieving prescription preview: {ex.Message}",
+                        statusCode: 500
+                    )
+                );
             }
         }
 
-        [HttpGet("{id}")]
-        [ProducesResponseType(typeof(ApiResponse<PrescriptionResponseDto>), StatusCodes.Status200OK)]
-        [ProducesResponseType(typeof(ApiResponse<PrescriptionResponseDto>), StatusCodes.Status404NotFound)]
-        public async Task<IActionResult> GetById(int id)
+        [HttpPost("{id}/dispense")]
+        [ProducesResponseType(typeof(ApiResponse<bool>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ApiResponse<bool>), StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(typeof(ApiResponse<bool>), StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> DispensePrescription(int id)
         {
             try
             {
-                var result = await _prescriptionService.GetByIdAsync(id);
+                var result = await _prescriptionService.HandleAsync(id);
                 return StatusCode(result.StatusCode, result);
             }
             catch (Exception ex)
             {
-                return StatusCode(StatusCodes.Status500InternalServerError, new ApiResponse<PrescriptionResponseDto>(
-                    message: $"An error occurred while retrieving the prescription: {ex.Message}",
-                    statusCode: 500
-                ));
+                return StatusCode(
+                    StatusCodes.Status500InternalServerError,
+                    new ApiResponse<bool>(
+                        message: $"An error occurred while dispensing the prescription: {ex.Message}",
+                        statusCode: 500
+                    )
+                );
             }
         }
+        //[HttpGet]
+        //[ProducesResponseType(typeof(ApiResponse<Pagination<PrescriptionResponseDto>>), StatusCodes.Status200OK)]
+        //public async Task<IActionResult> GetAll([FromQuery] PaginationParams param)
+        //{
+        //    try
+        //    {
+        //        var result = await _prescriptionService.GetAllAsync(param);
+        //        return StatusCode(result.StatusCode, result);
+        //    }
+        //    catch (Exception ex)
+        //    {
+        //        return StatusCode(StatusCodes.Status500InternalServerError, new ApiResponse<Pagination<PrescriptionResponseDto>>(
+        //            message: $"An error occurred while retrieving prescriptions: {ex.Message}",
+        //            statusCode: 500
+        //        ));
+        //    }
+        //}
+
+        //[HttpGet("{id}")]
+        //[ProducesResponseType(typeof(ApiResponse<PrescriptionResponseDto>), StatusCodes.Status200OK)]
+        //[ProducesResponseType(typeof(ApiResponse<PrescriptionResponseDto>), StatusCodes.Status404NotFound)]
+        //public async Task<IActionResult> GetById(int id)
+        //{
+        //    try
+        //    {
+        //        var result = await _prescriptionService.GetByIdAsync(id);
+        //        return StatusCode(result.StatusCode, result);
+        //    }
+        //    catch (Exception ex)
+        //    {
+        //        return StatusCode(StatusCodes.Status500InternalServerError, new ApiResponse<PrescriptionResponseDto>(
+        //            message: $"An error occurred while retrieving the prescription: {ex.Message}",
+        //            statusCode: 500
+        //        ));
+        //    }
+        //}
 
     }
 }

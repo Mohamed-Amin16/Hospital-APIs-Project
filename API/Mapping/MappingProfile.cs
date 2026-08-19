@@ -30,8 +30,9 @@ namespace API.Mapping
             CreateMap<UpdateDoctorDto, Doctor>()
                 .ForMember(dest => dest.User, opt => opt.Ignore());
 
-
-            CreateMap<CreateDoctorScheduleDto, DoctorSchedule>();
+            CreateMap<CreateDoctorScheduleDto, DoctorSchedule>()
+    .ForMember(dest => dest.StartTime, opt => opt.Ignore())
+    .ForMember(dest => dest.EndTime, opt => opt.Ignore());
             CreateMap<DoctorSchedule, DoctorScheduleDto>()
                 .ForMember(dest => dest.DoctorName, opt => opt.MapFrom(src => src.Doctor.Name));
 
@@ -47,23 +48,21 @@ namespace API.Mapping
               .ForMember(dest => dest.Id, opt => opt.Ignore());
 
             CreateMap<Doctor, DoctorCardDto>()
-    .ForMember(dest => dest.Name, opt => opt.MapFrom(src => src.Name ?? (src.User != null ? src.User.FullName : string.Empty)))
-    .ForMember(dest => dest.Picture, opt => opt.MapFrom(src => src.User != null ? src.User.Picture : null))
-    .ForMember(dest => dest.ConsultationFee, opt => opt.MapFrom(src => src.ConsultationFee ?? (src.Clinic != null ? src.Clinic.DefaultPrice : 100)));
-   
-            
+                .ForMember(dest => dest.Name, opt => opt.MapFrom(src => src.Name ?? (src.User != null ? src.User.FullName : string.Empty)))
+                .ForMember(dest => dest.Picture, opt => opt.MapFrom(src => src.User != null ? src.User.Picture : null))
+                .ForMember(dest => dest.ConsultationFee, opt => opt.MapFrom(src => src.ConsultationFee ?? (src.Clinic != null ? src.Clinic.DefaultPrice : 100)));
+
             CreateMap<Clinic, ClinicNameDto>();
 
             CreateMap<Employee, EmployeeDto>()
-        .ForMember(dest => dest.FullName, opt => opt.MapFrom(src => src.User != null ? src.User.FullName : string.Empty))
-        .ForMember(dest => dest.Email, opt => opt.MapFrom(src => src.User != null ? src.User.Email : null))
-        .ForMember(dest => dest.PhoneNumber, opt => opt.MapFrom(src => src.User != null ? src.User.PhoneNumber : null))
-        .ForMember(dest => dest.BirthDate, opt => opt.MapFrom(src => src.User != null ? src.User.BirthDate : null))
-        .ForMember(dest => dest.Picture, opt => opt.MapFrom(src => src.User != null ? src.User.Picture : null));
+                .ForMember(dest => dest.FullName, opt => opt.MapFrom(src => src.User != null ? src.User.FullName : string.Empty))
+                .ForMember(dest => dest.Email, opt => opt.MapFrom(src => src.User != null ? src.User.Email : null))
+                .ForMember(dest => dest.PhoneNumber, opt => opt.MapFrom(src => src.User != null ? src.User.PhoneNumber : null))
+                .ForMember(dest => dest.BirthDate, opt => opt.MapFrom(src => src.User != null ? src.User.BirthDate : null))
+                .ForMember(dest => dest.Picture, opt => opt.MapFrom(src => src.User != null ? src.User.Picture : null));
 
             CreateMap<UpdateEmployeeDto, Employee>()
-        .ForAllMembers(opts => opts.Condition((src, dest, srcMember) => srcMember != null));
+                .ForAllMembers(opts => opts.Condition((src, dest, srcMember) => srcMember != null));
         }
-
     }
 }

@@ -8,7 +8,9 @@ using Application.Interfaces.Services;
 using Domain.Common;
 using Domain.Entities;
 using Infrastructure.Data;
+using Infrastructure.Hubs;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 
 namespace Application.Services
@@ -17,11 +19,14 @@ namespace Application.Services
     {
         private readonly ApplicationDbContext _context;
         private readonly IDocumentService _documentService;
+        private readonly IHubContext<QueueHub> _hubContext;
 
-        public VisitService(ApplicationDbContext context, IDocumentService documentService)
+        public VisitService(ApplicationDbContext context, IDocumentService documentService, IHubContext<QueueHub> hubContext)
         {
             _context = context;
             _documentService = documentService;
+
+            _hubContext = hubContext;
         }
         public async Task<ApiResponse<int>> CreateVisitAsync(int Id)
         {
@@ -53,7 +58,7 @@ namespace Application.Services
                 VisitDate = DateTime.UtcNow
             };
 
-            //appointment.Status = Domain.Enums.AppointmentStatus.Completed;
+            appointment.Status = Domain.Enums.AppointmentStatus.pending;
 
             _context.Visits.Add(visit);
             await _context.SaveChangesAsync();
@@ -183,11 +188,14 @@ namespace Application.Services
 
         public async Task<ApiResponse<int>> AddRadiologyRequestAsync(int visitId, DTOs.Radiology.CreateRadiologyRequestDto dto)
         {
-            var visitExists = await _context.Visits.AnyAsync(v => v.Id == visitId);
-            if (!visitExists)
+            var visit = await _context.Visits
+                .Include(v => v.Patient)
+                    .ThenInclude(p => p.User)
+                .FirstOrDefaultAsync(v => v.Id == visitId);
+
+            if (visit == null)
                 return new ApiResponse<int>("Visit not found.", 404);
 
-            
             var test = await _context.RadiologyTests.FindAsync(dto.RadiologyTestId);
             if (test == null)
                 return new ApiResponse<int>("Radiology test not found.", 404);
@@ -202,7 +210,11 @@ namespace Application.Services
 
             _context.RadiologyRequests.Add(request);
             await _context.SaveChangesAsync();
-
+            if (visit.Patient?.User != null)
+            {
+                string message = $"قام الطبيب بطلب أشعة جديدة لك ({test.Name ?? "أشعة"}). يمكنك متابعتها من قسم الأشعة.";
+                await CreateNotificationAsync(visit.Patient.User.Id, message);
+            }
             return new ApiResponse<int>(request.Id, "Radiology request added successfully.", 201);
         }
 
@@ -223,10 +235,13 @@ namespace Application.Services
 
         public async Task<ApiResponse<int>> AddLabRequestAsync(int visitId, CreateLabRequestDto dto)
         {
-            var visitExists = await _context.Visits.AnyAsync(v => v.Id == visitId);
-            if (!visitExists)
-                return new ApiResponse<int>("Visit not found.", 404);
+            var visit = await _context.Visits
+         .Include(v => v.Patient)
+             .ThenInclude(p => p.User)
+         .FirstOrDefaultAsync(v => v.Id == visitId);
 
+            if (visit == null)
+                return new ApiResponse<int>("Visit not found.", 404);
             var test = await _context.LabTest.FindAsync(dto.LabTestId);
             if (test == null)
                 return new ApiResponse<int>("Lab test not found.", 404);
@@ -242,7 +257,11 @@ namespace Application.Services
 
             _context.LabRequest.Add(request);
             await _context.SaveChangesAsync();
-
+            if (visit.Patient?.User != null)
+            {
+                string message = $"قام الطبيب بطلب تحليل جديد لك ({test.Name ?? "مختبر"}). يمكنك متابعته من قسم التحاليل.";
+                await CreateNotificationAsync(visit.Patient.User.Id, message);
+            }
             return new ApiResponse<int>(request.Id, "Lab request added successfully.", 201);
         }
 
@@ -265,21 +284,22 @@ namespace Application.Services
         public async Task<ApiResponse<int>> CreatePrescriptionForVisitAsync(int visitId, CreateVisitPrescriptionDto dto)
         {
             var visit = await _context.Visits
-                .Include(v => v.Prescription)
-                .FirstOrDefaultAsync(v => v.Id == visitId);
-
+                      .Include(v => v.Prescription)
+                        .Include(v => v.Patient)
+                        .ThenInclude(p => p.User)
+                    .FirstOrDefaultAsync(v => v.Id == visitId);
             if (visit == null)
                 return new ApiResponse<int>("Visit not found.", 404);
 
             if (visit.Prescription != null)
                 return new ApiResponse<int>("This visit already has a prescription.", 400);
 
-            
+
 
             var prescription = new Prescription
             {
                 VisitId = visitId,
-                Notes = dto.Notes, 
+                Notes = dto.Notes,
                 Date = DateTime.UtcNow,
                 PrescriptionItems = dto.Items.Select(i => new PrescriptionItem
                 {
@@ -294,9 +314,15 @@ namespace Application.Services
 
             _context.Prescriptions.Add(prescription);
             await _context.SaveChangesAsync();
+            if (visit.Patient?.User != null)
+            {
+                string message = "قام الطبيب بكتابة روشتة جديدة لك. يمكنك الاطلاع عليها والأدوية المطلوبة الآن.";
+                await CreateNotificationAsync(visit.Patient.User.Id, message);
+            }
 
             return new ApiResponse<int>(prescription.Id, "Prescription created successfully for the visit.", 201);
         }
+
         public async Task<ApiResponse<bool>> DeletePrescriptionAsync(int prescriptionId)
         {
             var prescription = await _context.Prescriptions
@@ -315,7 +341,7 @@ namespace Application.Services
             return new ApiResponse<bool>(true, "Prescription deleted successfully.", 200);
         }
 
-        public async Task<ApiResponse<Pagination<PharmacistVisitResponseDto>>> GetVisitsForPharmacistAsync(PaginationParams param)
+        public async Task<ApiResponse<Pagination<PharmacistVisitResponseDto>>> GetVisitsForPharmacistAsync(PaginationParams param, bool? isDispensed)
         {
             var query = _context.Visits
                 .Include(v => v.Prescription)
@@ -329,6 +355,23 @@ namespace Application.Services
                 var term = param.SearchTerm.Trim().ToLower();
                 query = query.Where(v => v.PatientName.ToLower().Contains(term) ||
                                          v.DoctorName.ToLower().Contains(term));
+            }
+
+            // إضافة فلتر الـ isDispensed المرتبط بالروشتة فقط
+            if (isDispensed.HasValue)
+            {
+                if (isDispensed.Value == true)
+                {
+                    // لو عايز المصروفة: لازم يكون عنده روشتة و IsDispensed بـ true
+                    query = query.Where(v => v.Prescription != null && v.Prescription.IsDispensed == true);
+                }
+                else
+                {
+                    // لو عايز غير المصروفة: تشمل اللي عنده روشتة غير مصروفة (false) 
+                    // أو اللي عنده صورة روشتة بس (Prescription == null) لأنها تعتبر لم تُصرف بعد أو تحت المراجعة
+                    query = query.Where(v => (v.Prescription != null && v.Prescription.IsDispensed == false) ||
+                                             (v.Prescription == null && !string.IsNullOrEmpty(v.PrescriptionImageUrl)));
+                }
             }
 
             var totalCount = await query.CountAsync();
@@ -351,6 +394,8 @@ namespace Application.Services
                     Id = v.Prescription.Id,
                     Date = v.Prescription.Date,
                     Notes = v.Prescription.Notes,
+                    IsDispensed = v.Prescription.IsDispensed, // تأكد من إضافتها للـ Dto لو محتاجها تظهر
+                    DispensedAt = v.Prescription.DispensedAt,
                     Items = v.Prescription.PrescriptionItems.Select(pi => new PharmacistPrescriptionItemDto
                     {
                         Id = pi.Id,
@@ -369,6 +414,34 @@ namespace Application.Services
 
             return new ApiResponse<Pagination<PharmacistVisitResponseDto>>(paginationData, "Prescriptions for pharmacist retrieved successfully.", 200);
         }
+
+
+
+
+
+
+
+
+
+
+        private async Task CreateNotificationAsync(string userId, string message)
+        {
+            if (string.IsNullOrEmpty(userId)) return;
+
+            var notification = new Notification
+            {
+                UserId = userId,
+                Message = message,
+                CreatedAt = DateTime.UtcNow,
+                IsRead = false
+            };
+
+            await _context.Notifications.AddAsync(notification);
+            await _hubContext.Clients.Group($"user_{userId}")
+        .SendAsync("ReceiveNotification", notification);
+        }
+
+
 
         public async Task<ApiResponse<Pagination<RadiologistVisitResponseDto>>> GetVisitsForRadiologistAsync(PaginationParams param)
         {

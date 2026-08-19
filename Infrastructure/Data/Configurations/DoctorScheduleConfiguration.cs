@@ -20,11 +20,11 @@ namespace Infrastructure.Data.Configurations
                    .IsRequired();
 
             builder.Property(s => s.StartTime)
-                   .HasColumnType("time")
+                   .HasColumnType("datetime2")
                    .IsRequired();
 
             builder.Property(s => s.EndTime)
-                   .HasColumnType("time")
+                   .HasColumnType("datetime2")
                    .IsRequired();
 
             builder.Property(s => s.DayName)

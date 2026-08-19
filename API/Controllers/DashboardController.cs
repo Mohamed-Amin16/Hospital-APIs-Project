@@ -135,5 +135,35 @@ namespace API.Controllers
                 return StatusCode(500, errorResponse);
             }
         }
+        [HttpGet("pharmacy")]
+        [ProducesResponseType(typeof(ApiResponse<DepartmentDashboardDto>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ApiResponse<DepartmentDashboardDto>), StatusCodes.Status500InternalServerError)]
+        public async Task<ActionResult<ApiResponse<DepartmentDashboardDto>>> GetPharmacyDashboard([FromQuery] DepartmentDashboardFilterDto filter)
+        {
+            try
+            {
+                var stats = await _dashboardService.GetPharmacyDashboardAsync(filter);
+
+                var response = new ApiResponse<DepartmentDashboardDto>(
+                    data: stats,
+                    message: "Pharmacy dashboard statistics retrieved successfully.",
+                    statusCode: 200,
+                    isSuccess: true
+                );
+
+                return Ok(response);
+            }
+            catch (Exception ex)
+            {
+                var errorResponse = new ApiResponse<DepartmentDashboardDto>(
+                    message: "An error occurred while retrieving pharmacy dashboard: " + ex.Message,
+                    statusCode: 500,
+                    isSuccess: false
+                );
+
+                return StatusCode(500, errorResponse);
+            }
+        }
+
     }
 }

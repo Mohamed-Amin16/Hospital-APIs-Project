@@ -19,6 +19,8 @@
         public int Id { get; set; }
         public DateTime Date { get; set; }
         public string Notes { get; set; } = string.Empty;
+        public bool IsDispensed { get; set; }
+        public DateTime? DispensedAt { get; set; }
         public List<PharmacistPrescriptionItemDto> Items { get; set; } = new();
     }
 

@@ -11,10 +11,10 @@ namespace Application.DTOs.DoctorSchedule
         public DateOnly ScheduleDate { get; set; }
 
         [Required]
-        public TimeSpan StartTime { get; set; } 
+        public TimeOnly StartTime { get; set; } 
 
         [Required]
-        public TimeSpan EndTime { get; set; } 
+        public TimeOnly EndTime { get; set; } 
 
         [Required]
         [Range(5, 120, ErrorMessage = "Slot duration must be between 5 and 120 minutes.")]

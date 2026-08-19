@@ -12,8 +12,8 @@ namespace Domain.Entities
         public int DoctorId { get; set; }
         public string DayName { get; set; }
         public DateOnly ScheduleDate { get; set; }
-        public TimeSpan StartTime { get; set; }
-        public TimeSpan EndTime { get; set; }
+        public DateTime StartTime { get; set; }
+        public DateTime EndTime { get; set; }
         public int SlotDuration { get; set; }
 
         public int MaxPatients { get; set; }

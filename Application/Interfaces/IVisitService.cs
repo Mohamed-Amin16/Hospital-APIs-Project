@@ -31,8 +31,7 @@ namespace Application.Interfaces.Services
         // 4. الروشتة وملحقاتها (إنشاء، تعديل، حذف)
         Task<ApiResponse<int>> CreatePrescriptionForVisitAsync(int visitId, CreateVisitPrescriptionDto dto);
         Task<ApiResponse<bool>> DeletePrescriptionAsync(int prescriptionId);
-
-        Task<ApiResponse<Pagination<PharmacistVisitResponseDto>>> GetVisitsForPharmacistAsync(PaginationParams param);
+        Task<ApiResponse<Pagination<PharmacistVisitResponseDto>>> GetVisitsForPharmacistAsync(PaginationParams param, bool? isDispensed);
 
         Task<ApiResponse<Pagination<RadiologistVisitResponseDto>>> GetVisitsForRadiologistAsync(PaginationParams param);
 

@@ -4,8 +4,8 @@
     {
         public int AppointmentId { get; set; }
         public DateOnly AppointmentDate { get; set; }
-        public TimeSpan ScheduledTime { get; set; }
-        public TimeSpan ExpectedStartTime { get; set; }
+        public DateTime ScheduledTime { get; set; }
+        public DateTime ExpectedStartTime { get; set; }
         public string Status { get; set; }
         public string AppointmentState { get; set; }
         public string? PatientNotes { get; set; }

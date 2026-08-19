@@ -229,11 +229,11 @@ namespace API.Controllers
 
         [HttpGet("prescriptions-visits")]
         [ProducesResponseType(typeof(ApiResponse<Pagination<PharmacistVisitResponseDto>>), StatusCodes.Status200OK)]
-        public async Task<IActionResult> GetVisitsForPharmacist([FromQuery] PaginationParams param)
+        public async Task<IActionResult> GetVisitsForPharmacist([FromQuery] PaginationParams param,[FromQuery] bool? isDispensed)
         {
             try
             {
-                var result = await _visitService.GetVisitsForPharmacistAsync(param);
+                var result = await _visitService.GetVisitsForPharmacistAsync(param, isDispensed);
                 return StatusCode(result.StatusCode, result);
             }
             catch (Exception ex)

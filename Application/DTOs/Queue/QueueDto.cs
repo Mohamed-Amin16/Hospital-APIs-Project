@@ -13,8 +13,8 @@ namespace Application.DTOs.Queue
         public int QueuePosition { get; set; }       // الترتيب الحالي في الطابور
         public string PatientName { get; set; }      // اسم المريض
         public string PatientPhoneNumber { get; set; }// رقم المريض (لو حابب يناديه)
-        public TimeSpan ExpectedStartTime { get; set; }// الوقت المتوقع لدخوله
-        public TimeSpan? ActualStartTime { get; set; } // وقت دخوله الفعلي (لو دخل)
+        public DateTime ExpectedStartTime { get; set; }// الوقت المتوقع لدخوله
+        public DateTime? ActualStartTime { get; set; } // وقت دخوله الفعلي (لو دخل)
         public string Status { get; set; }           // الحالة (Confirmed, Completed...)
     }
 }
