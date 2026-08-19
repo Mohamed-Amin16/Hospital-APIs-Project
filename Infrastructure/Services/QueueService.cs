@@ -90,8 +90,8 @@ namespace Infrastructure.Services
             var currentAppointment = await _context.Appointments
                 .Include(a => a.Patient)
                     .ThenInclude(p => p.User)
-                .Where(a => a.DoctorScheduleId == doctorScheduleId &&
-                    a.Status == AppointmentStatus.InProgress)
+                    .Where(a => a.DoctorScheduleId == doctorScheduleId &&
+            (a.Status == AppointmentStatus.InProgress || a.Status == AppointmentStatus.pending))
                 .AsNoTracking()
                 .FirstOrDefaultAsync();
 
@@ -164,7 +164,8 @@ namespace Infrastructure.Services
                                   a.QueuePosition > currentPosition &&
                                   a.Status != AppointmentStatus.Cancelled &&
                                   a.Status != AppointmentStatus.Completed &&
-                                  a.Status != AppointmentStatus.InProgress)
+                                  a.Status != AppointmentStatus.InProgress &&
+                a.Status != AppointmentStatus.pending)
                     .OrderBy(a => a.QueuePosition)
                     .ToListAsync();
 
@@ -217,7 +218,7 @@ namespace Infrastructure.Services
                     return new ApiResponse<bool>("Appointment not found.", 404);
                 }
 
-                if (appointment.Status != AppointmentStatus.InProgress)
+                if (appointment.Status != AppointmentStatus.pending)
                 {
                     return new ApiResponse<bool>("Only in-progress appointments can be completed.", 400);
                 }
@@ -398,7 +399,10 @@ namespace Infrastructure.Services
             int scheduleId = appointment.DoctorScheduleId;
 
             var queueInfo = await _context.Appointments
-                .Where(a => a.DoctorScheduleId == scheduleId && (a.Status == AppointmentStatus.Confirmed || a.Status == AppointmentStatus.InProgress))
+                .Where(a => a.DoctorScheduleId == scheduleId &&
+           (a.Status == AppointmentStatus.Confirmed ||
+            a.Status == AppointmentStatus.InProgress ||
+            a.Status == AppointmentStatus.pending))
                 .GroupBy(a => 1)
                 .Select(g => new
                 {
