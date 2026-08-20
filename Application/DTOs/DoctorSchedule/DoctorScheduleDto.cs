@@ -1,4 +1,6 @@
-﻿namespace Application.DTOs.DoctorSchedule
+﻿using Domain.Enums;
+
+namespace Application.DTOs.DoctorSchedule
 {
     public class DoctorScheduleDto
     {
@@ -12,5 +14,6 @@
         public int SlotDuration { get; set; }
         public int MaxPatients { get; set; }
         public bool IsActive { get; set; }
+        public ScheduleStatus Status { get; set; }
     }
 }

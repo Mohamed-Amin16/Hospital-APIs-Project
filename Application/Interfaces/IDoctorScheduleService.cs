@@ -1,5 +1,6 @@
 ﻿using Application.DTOs.DoctorSchedule;
 using Domain.Common;
+using Domain.Enums;
 
 namespace Application.Interfaces
 {
@@ -12,5 +13,6 @@ namespace Application.Interfaces
         Task<ApiResponse<bool>> DeleteAsync(int id);
         Task<ApiResponse<List<DoctorAvailableSlotsDto>>> GetAvailableSlotsByMonthAsync(int month, int doctorId);
         Task<ApiResponse<List<DoctorDaySlotsDto>>> GetAvailableSlotsByDayAsync(int doctorId, DateOnly date);
+        Task<ApiResponse<DoctorScheduleDto>> UpdateStatusAsync(int id, ScheduleStatus newStatus);
     }
 }

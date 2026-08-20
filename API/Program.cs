@@ -133,7 +133,7 @@ namespace API
                         )
                           .AllowAnyHeader()
                           .AllowAnyMethod()
-                          .AllowAnyHeader();
+                          .AllowCredentials();
                 });
             });
             builder.Services.AddScoped<IAuthService, AuthService>();

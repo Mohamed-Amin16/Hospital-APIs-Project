@@ -3,6 +3,7 @@ using Application.Interfaces;
 using AutoMapper;
 using Domain.Common;
 using Domain.Entities;
+using Domain.Enums;
 using Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -70,7 +71,7 @@ namespace Infrastructure.Services
             schedule.MaxPatients = maxPatients;
             schedule.DayName = dayName;
             schedule.IsActive = true;
-
+            schedule.Status = ScheduleStatus.Upcoming;
             await _context.DoctorSchedules.AddAsync(schedule);
             await _context.SaveChangesAsync();
 
@@ -102,6 +103,11 @@ namespace Infrastructure.Services
                 var now = DateTime.UtcNow;
                 query = query.Where(s => s.StartTime >= now && s.IsActive == true);
             }
+            if (filter.Status.HasValue)
+            {
+                query = query.Where(s => s.Status == filter.Status.Value);
+            }
+
             query = query.OrderBy(s => s.ScheduleDate).ThenBy(s => s.StartTime);
 
             var schedules = await query.ToListAsync();
@@ -147,7 +153,9 @@ namespace Infrastructure.Services
                          && s.ScheduleDate.Month == month
                          && s.ScheduleDate.Year == currentYear
                          && s.IsActive == true
-                         && s.ScheduleDate >= currentDate)
+                         && s.ScheduleDate >= currentDate
+                         && (s.Status == ScheduleStatus.Upcoming || s.Status == ScheduleStatus.InProgress)
+                         )
                 .OrderBy(s => s.ScheduleDate)
                 .ThenBy(s => s.StartTime) 
                 .Select(s => new DoctorAvailableSlotsDto
@@ -184,7 +192,9 @@ namespace Infrastructure.Services
                 .AsNoTracking()
                 .Where(s => s.DoctorId == doctorId
                          && s.ScheduleDate == date
-                         && s.IsActive == true);
+                         && s.IsActive == true
+                         && (s.Status == ScheduleStatus.Upcoming || s.Status == ScheduleStatus.InProgress)
+                         );
 
             if (date == currentDate)
             {
@@ -259,6 +269,11 @@ namespace Infrastructure.Services
 
             schedule.DayName = startTimeUtc.ToString("dddd");
 
+            if (schedule.ScheduleDate > DateOnly.FromDateTime(DateTime.UtcNow) &&
+            (schedule.Status == ScheduleStatus.Completed || schedule.Status == ScheduleStatus.InProgress))
+            {
+                schedule.Status = ScheduleStatus.Upcoming;
+            }
             _context.DoctorSchedules.Update(schedule);
             await _context.SaveChangesAsync();
 
@@ -286,6 +301,49 @@ namespace Infrastructure.Services
             await _context.SaveChangesAsync();
 
             return new ApiResponse<bool>(true, "Schedule deleted permanently.", 200);
+        }
+        public async Task<ApiResponse<DoctorScheduleDto>> UpdateStatusAsync(int id, ScheduleStatus newStatus)
+        {
+            var schedule = await _context.DoctorSchedules
+                .Include(s => s.Doctor)
+                .FirstOrDefaultAsync(s => s.Id == id);
+
+            if (schedule == null)
+            {
+                return new ApiResponse<DoctorScheduleDto>(null, "Schedule not found.", 404, false);
+            }
+
+            if (schedule.Status == ScheduleStatus.Completed || schedule.Status == ScheduleStatus.Cancelled)
+            {
+                return new ApiResponse<DoctorScheduleDto>(null, $"Cannot change status because this schedule is already {schedule.Status}.", 400, false);
+            }
+
+            if (schedule.Status == ScheduleStatus.Upcoming && newStatus == ScheduleStatus.Completed)
+            {
+                return new ApiResponse<DoctorScheduleDto>(null, "Cannot complete a schedule that has not started yet. Please set it to InProgress first.", 400, false);
+            }
+
+            if (schedule.Status == ScheduleStatus.InProgress && newStatus == ScheduleStatus.Upcoming)
+            {
+                return new ApiResponse<DoctorScheduleDto>(null, "Cannot revert an in-progress schedule back to upcoming.", 400, false);
+            }
+
+            schedule.Status = newStatus;
+
+            if (newStatus == ScheduleStatus.Cancelled)
+            {
+                schedule.IsActive = false;
+            }
+            else if (newStatus == ScheduleStatus.Upcoming || newStatus == ScheduleStatus.InProgress)
+            {
+                schedule.IsActive = true;
+            }
+
+            _context.DoctorSchedules.Update(schedule);
+            await _context.SaveChangesAsync();
+
+            var resultDto = _mapper.Map<DoctorScheduleDto>(schedule);
+            return new ApiResponse<DoctorScheduleDto>(resultDto, $"Schedule status successfully updated to {newStatus}.", 200);
         }
     }
 }

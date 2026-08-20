@@ -31,6 +31,10 @@ namespace Infrastructure.Data.Configurations
                    .HasMaxLength(20)
                    .IsRequired();
 
+            builder.Property(s => s.Status)
+                   .HasConversion<string>() 
+                   .HasMaxLength(20)
+                   .IsRequired();
 
             builder.HasOne(s => s.Doctor)
                    .WithMany(d => d.Schedules)

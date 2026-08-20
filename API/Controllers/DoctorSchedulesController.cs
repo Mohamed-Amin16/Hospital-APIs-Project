@@ -1,6 +1,7 @@
 ﻿using Application.DTOs.DoctorSchedule;
 using Application.Interfaces;
 using Domain.Common;
+using Domain.Enums;
 using Infrastructure.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -81,7 +82,19 @@ namespace API.Controllers
 
             return Ok(result);
         }
+        [HttpPatch("{id}/status")]
+        [ProducesResponseType(typeof(ApiResponse<DoctorScheduleDto>), StatusCodes.Status200OK)]
+        public async Task<IActionResult> UpdateStatus(int id,  ScheduleStatus newStatus)
+        {
+            var result = await _scheduleService.UpdateStatusAsync(id, newStatus);
 
+            if (!result.IsSuccess)
+            {
+                return StatusCode(result.StatusCode, result);
+            }
+
+            return Ok(result);
+        }
         [HttpDelete("{id}")]
         [ProducesResponseType(typeof(ApiResponse<bool>), StatusCodes.Status200OK)]
         public async Task<IActionResult> Delete(int id)

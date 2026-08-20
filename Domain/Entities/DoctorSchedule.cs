@@ -1,4 +1,5 @@
-﻿using System;
+﻿using Domain.Enums;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -18,7 +19,7 @@ namespace Domain.Entities
 
         public int MaxPatients { get; set; }
         public bool IsActive { get; set; }
-
+        public ScheduleStatus Status { get; set; } = ScheduleStatus.Upcoming;
         public Doctor Doctor { get; set; }
 
         public ICollection<Appointment> Appointments { get; set; } = new List<Appointment>();
