@@ -25,22 +25,22 @@ Designed to connect patients, doctors, medical assistants, receptionists, lab/ra
   - Medicine catalog and pharmacy inventory management with stock CRUD operations and near-expiry medicine tracking
 - **Dashboards, Notifications & Support**
   - Operational and analytics dashboards covering overall stats, overview metrics, landing stats, and specialized radiology, lab, and pharmacy views
-  - In-app notifications with unread counts and mark-all-as-read actions, plus hospital contact and support report submissions[cite: 10, 11, 12, 13, 14, 15, 16, 17, 18]
+  - In-app notifications with unread counts and mark-all-as-read actions, plus hospital contact and support report submissions
 
 ---
 
 ## Architecture & Engineering Highlights
 
-- **Domain-Modular RESTful API:** Organized around distinct healthcare domains (`Auth`, `Patients`, `Doctors`, `DoctorSchedules`, `Assistants`, `Reception`, `Clinics`, `Appointments`, `Queue`, `Visits`, `Prescriptions`, `Lab`, `Radiology`, `Medicine`, `PharmacyInventory`, `Dashboard`, `Notification`, `Users`, `Employees`, `Contact`, `Support`)[cite: 10, 11, 12, 13, 14, 15, 16, 17, 18].
-- **Operational State & Workflow Control:** Supports structured clinical and operational transitions across appointment queues, diagnostic requests, prescription dispensing, and schedules[cite: 11, 12, 13, 16, 17, 18].
-- **Cross-Departmental Visibility:** Aggregates clinical, diagnostic, pharmacy, and general operational metrics into dedicated dashboard endpoints[cite: 11, 12, 13, 15].
+- **Domain-Modular RESTful API:** Organized around distinct healthcare domains (`Auth`, `Patients`, `Doctors`, `DoctorSchedules`, `Assistants`, `Reception`, `Clinics`, `Appointments`, `Queue`, `Visits`, `Prescriptions`, `Lab`, `Radiology`, `Medicine`, `PharmacyInventory`, `Dashboard`, `Notification`, `Users`, `Employees`, `Contact`, `Support`).
+- **Operational State & Workflow Control:** Supports structured clinical and operational transitions across appointment queues, diagnostic requests, prescription dispensing, and schedules.
+- **Cross-Departmental Visibility:** Aggregates clinical, diagnostic, pharmacy, and general operational metrics into dedicated dashboard endpoints.
 
 ---
 
 ## Live Links & Demo Access
 
-- **Frontend Application:** https://hospital-syetem.vercel.app/
-- **Swagger UI (API Documentation & Testing):** https://hospital16.runasp.net/swagger/index.html[cite: 10]
+- **Frontend Application:** [https://hospital-syetem.vercel.app/](https://hospital-syetem.vercel.app/)
+- **Swagger UI (API Documentation & Testing):** [https://hospital16.runasp.net/swagger/index.html](https://hospital16.runasp.net/swagger/index.html)
 - **Demo Admin Credentials:**
   - **Email:** `admin@hospital.com`
   - **Password:** `Admin@123321`
